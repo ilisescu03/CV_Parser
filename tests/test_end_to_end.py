@@ -156,7 +156,7 @@ def test_result_is_json_serialisable():
 # =========================================================================== CLI
 
 def test_cli_parse_prints_json(capsys):
-    assert main(["parse", str(SAMPLES / "cv_messy.txt")]) == 0
+    assert main(["parse", str(SAMPLES / "cv_messy.txt"), "-f", "json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["name"] == "Radu Andrei-Cosmin"
 
@@ -174,5 +174,5 @@ def test_cli_parse_bad_file(capsys):
 
 @pytest.mark.parametrize("name", ["cv_scanned.pdf"])
 def test_cli_parse_warns_on_stderr(name, capsys):
-    assert main(["parse", str(SAMPLES / name)]) == 0
+    assert main(["parse", str(SAMPLES / name), "-f", "json"]) == 0
     assert "scanned" in capsys.readouterr().err

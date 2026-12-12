@@ -25,13 +25,61 @@ python -m cv_parser extract samples\cv_ro.pdf         # show the cleaned text of
 python -m cv_parser extract samples\cv_ro.pdf --raw   # text before clean-up
 ```
 
-## Parse a CV
+## Three ways to use it
+
+### 1. Command line
 
 ```powershell
-python -m cv_parser parse samples\cv_en.pdf                  # print the result as JSON
-python -m cv_parser parse samples\cv_ro.pdf -o result.json   # save it to a file
-python -m cv_parser parse samples\cv_ro.pdf --sections       # also include each section's text
+python -m cv_parser parse samples\cv_en.pdf                          # coloured tables (default)
+python -m cv_parser parse samples\cv_en.pdf -f json                  # JSON on the screen
+python -m cv_parser parse samples\cv_en.pdf --fields name,email,phone,skills
+python -m cv_parser parse samples\cv_ro.pdf -o result.json           # format taken from the extension
+python -m cv_parser parse samples\cv_ro.pdf -o result.csv            # CSV that opens correctly in Excel
+python -m cv_parser parse samples\cv_ro.pdf -f json --sections       # also each section's raw text
+
+python -m cv_parser batch samples                                    # summary table of a whole folder
+python -m cv_parser batch samples -o results.csv                     # one CSV row per CV
+python -m cv_parser batch D:\CVs --recursive -f json -o all.json     # include sub-folders
 ```
+
+`--fields` accepts any of: `name, emails, phones, links, date_of_birth, address, postal_code, city,
+driving_license, summary, experience, education, skills, languages, certifications,
+total_experience_years, stated_experience_years`, plus short aliases such as `email`, `phone`, `dob`,
+`jobs`, `school`, `skill`, `lang`.
+
+A file that can't be read (corrupt, unsupported, scanned) gives a clear error and exit code 1 for
+`parse`; in `batch` it becomes a row with the error in the notes, and the other files are still parsed.
+
+### 2. Interactive menu
+
+```powershell
+python -m cv_parser
+```
+
+```
+===== CV Parser =====
+1. Parse a CV file
+2. Parse all CVs in a folder
+3. Show one field of the last result
+4. Export the last result (JSON / CSV)
+5. Show the regex list / try a regex
+0. Exit
+```
+
+Paths can be pasted with or without quotes (Windows "Copy as path" adds them).
+
+### 3. Web interface
+
+```powershell
+python -m cv_parser web            # then open http://127.0.0.1:5000
+python -m cv_parser web --port 8080
+```
+
+Upload a CV to see the contact details, experience, education, skills and languages, the CV text with
+every regex match highlighted in its own colour, and the JSON result (download or copy). Uploaded files
+are deleted right after parsing; the limit is 10 MB.
+
+### Extracted fields
 
 Extracted fields: name, emails (also obfuscated ones), phones (normalised to `+40...`), LinkedIn / GitHub /
 website links, date of birth, address, postal code and city, driving licence, summary, experience

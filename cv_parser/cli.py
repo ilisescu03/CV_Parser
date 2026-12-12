@@ -1,31 +1,47 @@
-"""Command-line interface. Full parsing commands and the interactive menu arrive in Phase 4."""
+"""Command-line interface. With no arguments it starts the interactive menu."""
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 from cv_parser import __version__
-from cv_parser.extractors import ExtractionError, extract
+from cv_parser import formatters as fmt
+from cv_parser.extractors import SUPPORTED_FORMATS, EXTENSION_FORMATS, ExtractionError, extract
 from cv_parser.normalizer import normalize
 from cv_parser.parser import parse_file
 from cv_parser.patterns import PATTERNS
+
+OUTPUT_FORMATS = ("table", "json", "csv")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cv_parser",
-        description="Extract author information from CVs (PDF, DOCX, HTML, TXT) using regular expressions.",
+        description="Extract author information from CVs (PDF, DOCX, HTML, TXT) using regular expressions. "
+                    "Run without arguments for the interactive menu.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
 
-    p_parse = sub.add_parser("parse", help="extract the author's information from a CV (JSON output)")
+    fields_help = "comma-separated fields to keep, e.g. name,email,phone,skills"
+
+    p_parse = sub.add_parser("parse", help="extract the author's information from one CV")
     p_parse.add_argument("file", help="path to a .pdf, .docx, .html or .txt CV")
-    p_parse.add_argument("--output", "-o", help="write the JSON to this file instead of the screen")
-    p_parse.add_argument("--sections", action="store_true", help="include the raw text of each section")
+    p_parse.add_argument("--format", "-f", choices=OUTPUT_FORMATS,
+                         help="output format (default: table, or taken from the --output extension)")
+    p_parse.add_argument("--output", "-o", help="write the result to this file")
+    p_parse.add_argument("--fields", help=fields_help)
+    p_parse.add_argument("--sections", action="store_true", help="JSON only: include each section's text")
+
+    p_batch = sub.add_parser("batch", help="parse every CV in a folder")
+    p_batch.add_argument("folder", help="folder containing CVs")
+    p_batch.add_argument("--format", "-f", choices=OUTPUT_FORMATS,
+                         help="output format (default: table, or taken from the --output extension)")
+    p_batch.add_argument("--output", "-o", help="write the results to this file")
+    p_batch.add_argument("--fields", help=fields_help)
+    p_batch.add_argument("--recursive", "-r", action="store_true", help="also look in sub-folders")
 
     p_extract = sub.add_parser("extract", help="show the text extracted from a CV file")
     p_extract.add_argument("file", help="path to a .pdf, .docx, .html or .txt CV")
@@ -36,96 +52,118 @@ def build_parser() -> argparse.ArgumentParser:
     p_regex.add_argument("text", nargs="?", help="text to search (omit when using --file)")
     p_regex.add_argument("--file", help="search the text of this CV file instead")
     p_regex.add_argument("--pattern", action="store_true", help="also print the regex source")
+
+    p_web = sub.add_parser("web", help="start the web interface (needs Flask)")
+    p_web.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
+    p_web.add_argument("--port", type=int, default=5000, help="port (default 5000)")
+
+    sub.add_parser("menu", help="start the interactive menu (same as no arguments)")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     _utf8_console()
     args = build_parser().parse_args(argv)
+    commands = {"parse": _cmd_parse, "batch": _cmd_batch, "extract": _cmd_extract,
+                "regex": _cmd_regex, "web": _cmd_web}
+    if args.command in commands:
+        return commands[args.command](args)
 
-    if args.command == "parse":
-        return _cmd_parse(args)
-    if args.command == "extract":
-        return _cmd_extract(args)
-    if args.command == "regex":
-        return _cmd_regex(args)
+    from cv_parser.menu import run_menu
+    return run_menu()
 
-    print("CV_Parser: the interactive menu arrives in Phase 4. For now try:\n"
-          "  python -m cv_parser parse <file>\n"
-          "  python -m cv_parser extract <file>\n"
-          "  python -m cv_parser regex\n"
-          "  python -m cv_parser regex PHONE \"Tel: 0745.123.456\"")
-    return 0
 
+# =========================================================================== parse / batch
 
 def _cmd_parse(args: argparse.Namespace) -> int:
     try:
+        fields = fmt.resolve_fields(args.fields)
         result = parse_file(args.file)
-    except ExtractionError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
-    data = json.dumps(result.to_dict(include_sections=args.sections), ensure_ascii=False, indent=2)
-    if args.output:
-        Path(args.output).write_text(data + "\n", encoding="utf-8")
-        print(f"Saved {args.output}")
+    except (ExtractionError, ValueError) as exc:
+        return _error(exc)
+
+    data = fmt.select_fields(result.to_dict(include_sections=args.sections), fields)
+    out_format = args.format or _format_from_extension(args.output)
+    if out_format == "json":
+        _emit(fmt.to_json(data), args.output)
+    elif out_format == "csv":
+        _emit(fmt.to_csv([data]), args.output, csv=True)
+    elif args.output:
+        _emit(fmt.to_text(data), args.output)
     else:
-        print(data)
-    for warning in result.warnings:
-        print(f"Warning: {warning}", file=sys.stderr)
+        fmt.print_table(data)
+        return 0
+    if not args.output:
+        for warning in result.warnings:
+            print(f"Warning: {warning}", file=sys.stderr)
     return 0
 
 
-def _cmd_regex(args: argparse.Namespace) -> int:
-    if not args.name:
-        width = max(map(len, PATTERNS))
-        print(f"{len(PATTERNS)} regular expressions:\n")
-        for spec in PATTERNS.values():
-            print(f"  {spec.name:<{width}}  {spec.description}")
-            print(f"  {'':<{width}}  e.g. " + "  ·  ".join(spec.examples))
-        print("\nTry one: python -m cv_parser regex EMAIL \"write to a@example.com\"")
-        return 0
+def find_cv_files(folder: Path, recursive: bool = False) -> list[Path]:
+    extensions = set(EXTENSION_FORMATS)
+    candidates = folder.rglob("*") if recursive else folder.glob("*")
+    return sorted(p for p in candidates if p.is_file() and p.suffix.lower() in extensions)
 
-    spec = PATTERNS.get(args.name.upper())
-    if spec is None:
-        print(f"Error: unknown regex '{args.name}'. Known: {', '.join(PATTERNS)}", file=sys.stderr)
-        return 1
 
-    if args.file:
+def parse_folder(folder: Path, recursive: bool = False) -> list[dict]:
+    """Parse every CV in `folder`; a file that cannot be read becomes a row with a warning."""
+    rows = []
+    for path in find_cv_files(folder, recursive):
         try:
-            text = normalize(extract(args.file).text)
+            rows.append(parse_file(path).to_dict())
         except ExtractionError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 1
-    elif args.text is not None:
-        text = normalize(args.text)
+            rows.append({"source": str(path), "format": path.suffix.lstrip(".").lower(), "name": None,
+                         "warnings": [f"Error: {exc}"]})
+    return rows
+
+
+def _cmd_batch(args: argparse.Namespace) -> int:
+    folder = Path(args.folder)
+    if not folder.is_dir():
+        return _error(f"Not a folder: {folder}")
+    try:
+        fields = fmt.resolve_fields(args.fields)
+    except ValueError as exc:
+        return _error(exc)
+
+    rows = [fmt.select_fields(r, fields) for r in parse_folder(folder, args.recursive)]
+    if not rows:
+        return _error(f"No CV files ({', '.join(SUPPORTED_FORMATS)}) found in {folder}")
+
+    out_format = args.format or _format_from_extension(args.output)
+    if out_format == "json":
+        _emit(fmt.to_json(rows), args.output)
+    elif out_format == "csv":
+        _emit(fmt.to_csv(rows), args.output, csv=True)
+    elif args.output:
+        _emit("\n\n".join(fmt.to_text(r) for r in rows), args.output)
     else:
-        print("Error: give a text to search, or --file <cv>.", file=sys.stderr)
-        return 1
-
-    print(f"{spec.name}: {spec.description}")
-    if args.pattern:
-        print(spec.regex.pattern)
-
-    if spec.name == "SKILLS_SPLIT":
-        items = [item for item in spec.regex.split(text) if item]
-        print(f"{len(items)} item(s): " + " | ".join(items))
-        return 0
-
-    matches = list(spec.regex.finditer(text))
-    print(f"{len(matches)} match(es)")
-    for m in matches:
-        groups = {k: v for k, v in m.groupdict().items() if v is not None}
-        extra = "  " + ", ".join(f"{k}={v!r}" for k, v in groups.items()) if groups else ""
-        print(f"  {m.group(0).strip()!r}{extra}")
+        fmt.print_batch_table(rows)
     return 0
 
+
+def _format_from_extension(output: str | None) -> str:
+    suffix = Path(output).suffix.lower() if output else ""
+    return {".json": "json", ".csv": "csv"}.get(suffix, "table")
+
+
+def _emit(text: str, output: str | None, *, csv: bool = False) -> None:
+    if output:
+        # utf-8-sig for CSV so Excel shows ș, ț, ă correctly.
+        Path(output).write_text(text if text.endswith("\n") else text + "\n",
+                                encoding="utf-8-sig" if csv else "utf-8")
+        print(f"Saved {output}")
+    else:
+        print(text, end="" if text.endswith("\n") else "\n")
+
+
+# =========================================================================== extract / regex / web
 
 def _cmd_extract(args: argparse.Namespace) -> int:
     try:
         doc = extract(args.file)
     except ExtractionError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        return _error(exc)
 
     text = doc.text if args.raw else normalize(doc.text)
     print(f"# {doc.path.name}  [{doc.format.upper()}, {len(text)} characters"
@@ -137,6 +175,76 @@ def _cmd_extract(args: argparse.Namespace) -> int:
     print()
     print(text)
     return 0
+
+
+def list_regexes() -> str:
+    width = max(map(len, PATTERNS))
+    lines = [f"{len(PATTERNS)} regular expressions:", ""]
+    for spec in PATTERNS.values():
+        lines.append(f"  {spec.name:<{width}}  {spec.description}")
+        lines.append(f"  {'':<{width}}  e.g. " + "  ·  ".join(spec.examples))
+    return "\n".join(lines)
+
+
+def try_regex(name: str, text: str, show_pattern: bool = False) -> str:
+    """Run one regex on `text` and describe the matches. Raises KeyError for an unknown name."""
+    spec = PATTERNS[name.upper()]
+    text = normalize(text)
+    lines = [f"{spec.name}: {spec.description}"]
+    if show_pattern:
+        lines.append(spec.regex.pattern)
+    if spec.name == "SKILLS_SPLIT":
+        items = [item for item in spec.regex.split(text) if item]
+        lines.append(f"{len(items)} item(s): " + " | ".join(items))
+        return "\n".join(lines)
+    matches = list(spec.regex.finditer(text))
+    lines.append(f"{len(matches)} match(es)")
+    for m in matches:
+        groups = {k: v for k, v in m.groupdict().items() if v is not None}
+        extra = "  " + ", ".join(f"{k}={v!r}" for k, v in groups.items()) if groups else ""
+        lines.append(f"  {m.group(0).strip()!r}{extra}")
+    return "\n".join(lines)
+
+
+def _cmd_regex(args: argparse.Namespace) -> int:
+    if not args.name:
+        print(list_regexes())
+        print('\nTry one: python -m cv_parser regex EMAIL "write to a@example.com"')
+        return 0
+    if args.name.upper() not in PATTERNS:
+        return _error(f"unknown regex '{args.name}'. Known: {', '.join(PATTERNS)}")
+
+    if args.file:
+        try:
+            text = extract(args.file).text
+        except ExtractionError as exc:
+            return _error(exc)
+    elif args.text is not None:
+        text = args.text
+    else:
+        return _error("give a text to search, or --file <cv>.")
+    print(try_regex(args.name, text, args.pattern))
+    return 0
+
+
+def _cmd_web(args: argparse.Namespace) -> int:
+    root = Path(__file__).resolve().parent.parent
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    try:
+        from web.app import create_app
+    except ImportError as exc:
+        return _error(f"the web interface needs Flask ({exc}). Install it with: pip install flask")
+    print(f"CV Parser web interface: http://{args.host}:{args.port}  (Ctrl+C to stop)")
+    create_app().run(host=args.host, port=args.port, debug=False)
+    return 0
+
+
+# =========================================================================== helpers
+
+def _error(message) -> int:
+    print(f"Error: {message}", file=sys.stderr)
+    return 1
 
 
 def _utf8_console() -> None:

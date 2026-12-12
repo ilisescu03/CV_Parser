@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from cv_parser import fields as F
-from cv_parser.extractors import extract
+from cv_parser.extractors import ExtractedDocument, extract
 from cv_parser.models import CVResult
 from cv_parser.normalizer import normalize
 from cv_parser.sectioner import HEADER_KEY, split_sections
@@ -14,8 +14,12 @@ from cv_parser.sectioner import HEADER_KEY, split_sections
 
 def parse_file(path: str | Path, *, today: date | None = None) -> CVResult:
     """Read a CV file and extract everything. Raises ExtractionError for unreadable files."""
-    doc = extract(path)
-    result = parse_text(doc.text, links=doc.links, today=today, source=str(doc.path), fmt=doc.format)
+    return parse_document(extract(path), today=today)
+
+
+def parse_document(doc: ExtractedDocument, *, today: date | None = None, source: str | None = None) -> CVResult:
+    """Parse an already extracted document (used by the web interface, which keeps the text)."""
+    result = parse_text(doc.text, links=doc.links, today=today, source=source or str(doc.path), fmt=doc.format)
     result.warnings[:0] = doc.warnings
     return result
 

@@ -1,8 +1,188 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>CV Parser</title></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CV Parser{% if result %} – {{ result.name or filename }}{% endif %}</title>
+  <style>
+    :root { --fg:#1f2933; --muted:#616e7c; --line:#e4e7eb; --bg:#f5f7fa; --card:#fff; --accent:#2563eb; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+    header { background:#1e293b; color:#fff; padding:14px 24px; display:flex; align-items:baseline; gap:12px; }
+    header h1 { margin:0; font-size:20px; }
+    header span { color:#94a3b8; font-size:13px; }
+    main { max-width:1100px; margin:0 auto; padding:24px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:18px; }
+    .card h2 { margin:0 0 12px; font-size:16px; }
+    form.upload { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    button, .button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 16px; font:inherit; cursor:pointer; text-decoration:none; }
+    button.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+    .hint { color:var(--muted); font-size:13px; }
+    .error { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+    .warning { background:#fffbeb; border-color:#fde68a; color:#92400e; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; }
+    .grid .card { margin-bottom:0; }
+    dl { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; margin:0; }
+    dt { color:var(--muted); }
+    dd { margin:0; overflow-wrap:anywhere; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; font-size:13px; }
+    td.num { text-align:right; font-variant-numeric:tabular-nums; }
+    td ul { margin:4px 0 0; padding-left:18px; color:var(--muted); font-size:13px; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip { background:#eef2ff; color:#3730a3; border-radius:999px; padding:2px 10px; font-size:13px; }
+    .name { font-size:24px; font-weight:700; margin:0; }
+    .muted { color:var(--muted); }
+    .legend { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+    .legend span { padding:1px 8px; border-radius:4px; font-size:12px; cursor:help; }
+    .cvtext { white-space:pre-wrap; font:13px/1.6 ui-monospace, Consolas, monospace; background:#fafbfc; border:1px solid var(--line); border-radius:6px; padding:12px; max-height:520px; overflow:auto; }
+    mark { border-radius:3px; padding:0 1px; color:inherit; }
+    pre.json { font:12px/1.5 ui-monospace, Consolas, monospace; background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; overflow:auto; max-height:420px; }
+    details summary { cursor:pointer; font-weight:600; }
+    .actions { display:flex; gap:8px; margin-top:12px; }
+  </style>
+</head>
 <body>
+<header>
   <h1>CV Parser</h1>
-  <p>The web interface is implemented in Phase 4.</p>
+  <span>regex-based extraction from PDF, DOCX, HTML and TXT CVs</span>
+</header>
+<main>
+
+  <section class="card">
+    <form class="upload" method="post" enctype="multipart/form-data">
+      <input type="file" name="cv" accept="{{ accept }}" required>
+      <button type="submit">Parse CV</button>
+      <span class="hint">PDF, DOCX, HTML or TXT · max {{ max_mb }} MB · the file is deleted right after parsing</span>
+    </form>
+  </section>
+
+  {% if error %}
+  <section class="card error"><strong>Could not parse the file.</strong> {{ error }}</section>
+  {% endif %}
+
+  {% if result %}
+  {% for w in result.warnings %}
+  <section class="card warning">⚠ {{ w }}</section>
+  {% endfor %}
+
+  <section class="card">
+    <p class="name">{{ result.name or "(name not found)" }}</p>
+    <p class="muted" style="margin:2px 0 0">{{ filename }} · {{ result.format | upper }}
+      {% if result.total_experience_years is not none %} · {{ result.total_experience_years }} years of experience (from dates){% endif %}
+      {% if result.stated_experience_years is not none %} · {{ "%g" | format(result.stated_experience_years) }} stated{% endif %}
+    </p>
+    {% if result.summary %}<p style="margin-bottom:0">{{ result.summary }}</p>{% endif %}
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Contact</h2>
+      <dl>
+        {% set links = result.links %}
+        {% for label, value in [
+             ("Email", result.emails | join(", ")), ("Phone", result.phones | join(", ")),
+             ("LinkedIn", links.linkedin), ("GitHub", links.github), ("Website", links.website),
+             ("Other links", links.other | join(", ")), ("Date of birth", result.date_of_birth),
+             ("Address", result.address), ("City", result.city),
+             ("Driving licence", result.driving_license | join(", "))] if value %}
+          <dt>{{ label }}</dt><dd>{{ value }}</dd>
+        {% else %}
+          <dd class="muted">No contact details found.</dd>
+        {% endfor %}
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Skills{% if result.skills %} ({{ result.skills | length }}){% endif %}</h2>
+      <div class="chips">
+        {% for s in result.skills %}<span class="chip">{{ s }}</span>{% else %}<span class="muted">None found.</span>{% endfor %}
+      </div>
+      {% if result.languages %}
+      <h2 style="margin-top:16px">Languages</h2>
+      <div class="chips">
+        {% for l in result.languages %}<span class="chip">{{ l.language }} · <strong>{{ l.level }}</strong></span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if result.certifications %}
+      <h2 style="margin-top:16px">Certifications</h2>
+      <ul style="margin:0; padding-left:18px">{% for c in result.certifications %}<li>{{ c }}</li>{% endfor %}</ul>
+      {% endif %}
+    </section>
+  </div>
+  <div style="height:18px"></div>
+
+  {% if result.experience %}
+  <section class="card">
+    <h2>Experience</h2>
+    <table>
+      <tr><th>Title</th><th>Company</th><th>Period</th><th style="text-align:right">Months</th></tr>
+      {% for e in result.experience %}
+      <tr>
+        <td>{{ e.title or "" }}{% if e.description %}<ul>{% for d in e.description %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}</td>
+        <td>{{ e.company or "" }}</td>
+        <td>{{ e.start or "?" }} – {{ e.end or "?" }}</td>
+        <td class="num">{{ e.months if e.months is not none else "" }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% if result.education %}
+  <section class="card">
+    <h2>Education</h2>
+    <table>
+      <tr><th>Degree</th><th>Field</th><th>Institution</th><th>Period</th><th>GPA</th></tr>
+      {% for e in result.education %}
+      <tr>
+        <td>{{ e.degree or "" }} {% if e.degree_level %}<span class="muted">({{ e.degree_level }})</span>{% endif %}</td>
+        <td>{{ e.field_of_study or "" }}</td>
+        <td>{{ e.institution or "" }}</td>
+        <td>{{ e.start or "?" }} – {{ e.end or "?" }}</td>
+        <td>{% if e.gpa %}{{ e.gpa }}{% if e.gpa_scale %}/{{ e.gpa_scale }}{% endif %}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% if segments %}
+  <section class="card">
+    <h2>Regex matches in the CV text ({{ match_count }})</h2>
+    <div class="legend">
+      {% for name in used_patterns %}
+      <span style="background:{{ colours[name] }}" title="{{ descriptions[name] }}">{{ name }}</span>
+      {% endfor %}
+    </div>
+    <div class="cvtext">{% for piece, name in segments %}{% if name %}<mark style="background:{{ colours[name] }}" title="{{ name }}">{{ piece }}</mark>{% else %}{{ piece }}{% endif %}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <details>
+      <summary>JSON result</summary>
+      <pre class="json" id="json">{{ json_text }}</pre>
+    </details>
+    <div class="actions">
+      <button type="button" onclick="downloadJson()">Download JSON</button>
+      <button type="button" class="secondary" onclick="navigator.clipboard.writeText(document.getElementById('json').textContent)">Copy JSON</button>
+    </div>
+  </section>
+
+  <script>
+    function downloadJson() {
+      const blob = new Blob([document.getElementById("json").textContent], {type: "application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = {{ (filename.rsplit(".", 1)[0] ~ ".json") | tojson }};
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+  </script>
+  {% endif %}
+
+</main>
 </body>
 </html>
