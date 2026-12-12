@@ -1,0 +1,100 @@
+{
+  "source": "samples\\cv_ro.pdf",
+  "format": "pdf",
+  "name": "Ana-Maria Popescu",
+  "emails": [
+    "ana.popescu@example.ro"
+  ],
+  "phones": [
+    "+40745123456"
+  ],
+  "links": {
+    "linkedin": null,
+    "github": null,
+    "website": null,
+    "other": []
+  },
+  "date_of_birth": "2001-07-05",
+  "address": "Str. Universității nr. 13, bl. A2, ap. 4, 720229 Suceava",
+  "postal_code": "720229",
+  "city": "Suceava",
+  "driving_license": [
+    "B",
+    "BE"
+  ],
+  "summary": null,
+  "experience": [
+    {
+      "title": "Programator Junior",
+      "company": "Bucovina Soft SRL",
+      "start": "2023-03",
+      "end": "present",
+      "months": 46,
+      "description": [
+        "Dezvoltare aplicații web în Java (Spring Boot) și Angular."
+      ]
+    },
+    {
+      "title": "Stagiar dezvoltare software",
+      "company": "Tech Nord SA",
+      "start": "2022-07",
+      "end": "2022-09",
+      "months": 3,
+      "description": [
+        "Testare automată cu Python și Selenium."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "Universitatea Ștefan cel Mare din Suceava",
+      "degree": "Licență",
+      "degree_level": "bachelor",
+      "field_of_study": "Calculatoare",
+      "start": "2019",
+      "end": "2023",
+      "gpa": "9.45",
+      "gpa_scale": null
+    },
+    {
+      "institution": "Liceul Teoretic \"Mihai Eminescu\"",
+      "degree": null,
+      "degree_level": "highschool",
+      "field_of_study": null,
+      "start": "2015",
+      "end": "2019",
+      "gpa": null,
+      "gpa_scale": null
+    }
+  ],
+  "skills": [
+    "Java",
+    "Spring Boot",
+    "Angular",
+    "TypeScript",
+    "MySQL",
+    "Git",
+    "Docker",
+    "Linux",
+    "Python",
+    "Selenium"
+  ],
+  "languages": [
+    {
+      "language": "Romanian",
+      "level": "native"
+    },
+    {
+      "language": "English",
+      "level": "C1"
+    },
+    {
+      "language": "French",
+      "level": "B1"
+    }
+  ],
+  "certifications": [],
+  "total_experience_years": 4.1,
+  "stated_experience_years": null,
+  "warnings": []
+}

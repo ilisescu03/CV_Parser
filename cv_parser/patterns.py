@@ -411,6 +411,35 @@ YEARS_EXPERIENCE = re.compile(r"""
 """, X | I)
 
 
+# =========================================================================== 17-19. entry hints
+
+# Used to decide which half of "Title – Company" / "Company | Title" is which.
+JOB_TITLE_HINT = re.compile(r"""
+    (?<![\w])
+    (?:developer|engineer|programmer|programator|dezvoltator|manager|designer|analyst|analist
+      |consultant|intern|internship|stagiar|tester|architect|arhitect|specialist|administrator
+      |lead|director|tutor|teacher|profesor|lecturer|assistant|asistent|technician|tehnician
+      |scientist|researcher|cercet[ăa]tor|officer|coordinator|coordonator|inginer|operator
+      |freelancer?|(?-i:CTO|CEO|CFO|COO|QA)
+    )(?![\w])
+""", X | I)
+
+COMPANY_HINT = re.compile(r"""
+    (?<![\w])
+    (?:(?-i:S\.?R\.?L\.?|S\.?A\.?|SRL|Ltd\.?|LLC|GmbH|Inc\.?|Corp\.?|PFA|ONG|NGO)
+      |limited|corporation|company|group|systems|technologies|solutions|labs?|studio|agency
+      |bank|banca|consulting|partners|holding|universit\w*|facult\w*|college|institut\w*
+    )(?![\w])
+""", X | I)
+
+INSTITUTION = re.compile(r"""
+    (?<![\w])
+    (?:universit\w*|facult\w*|college|colegiul|school|[șs]coala|liceul|lyceum|high[ ]school
+      |academ\w*|institut\w*|politehnic\w*|polytechnic
+    )(?![\w])
+""", X | I)
+
+
 # =========================================================================== registry
 
 @dataclass(frozen=True)
@@ -464,5 +493,11 @@ PATTERNS: dict[str, PatternSpec] = {
                     ("Docker • Kubernetes", "PostgreSQL / Redis")),
         PatternSpec("YEARS_EXPERIENCE", YEARS_EXPERIENCE, "Stated experience: '5+ years of experience'",
                     ("5+ years of experience", "3 ani de experiență")),
+        PatternSpec("JOB_TITLE_HINT", JOB_TITLE_HINT, "Words that mark a job title (to tell it from the company)",
+                    ("Senior Software Engineer", "Programator Junior")),
+        PatternSpec("COMPANY_HINT", COMPANY_HINT, "Words that mark a company (SRL, Ltd., Systems...)",
+                    ("Bucovina Soft SRL", "Northwind Analytics Ltd.")),
+        PatternSpec("INSTITUTION", INSTITUTION, "Words that mark a school or university",
+                    ("Universitatea Ștefan cel Mare", "Liceul Teoretic")),
     )
 }

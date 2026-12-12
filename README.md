@@ -25,6 +25,20 @@ python -m cv_parser extract samples\cv_ro.pdf         # show the cleaned text of
 python -m cv_parser extract samples\cv_ro.pdf --raw   # text before clean-up
 ```
 
+## Parse a CV
+
+```powershell
+python -m cv_parser parse samples\cv_en.pdf                  # print the result as JSON
+python -m cv_parser parse samples\cv_ro.pdf -o result.json   # save it to a file
+python -m cv_parser parse samples\cv_ro.pdf --sections       # also include each section's text
+```
+
+Extracted fields: name, emails (also obfuscated ones), phones (normalised to `+40...`), LinkedIn / GitHub /
+website links, date of birth, address, postal code and city, driving licence, summary, experience
+(title, company, period, months, description), education (institution, degree and level, field of study,
+period, GPA), skills, languages with levels, certifications, total years of experience (overlapping jobs
+counted once) and the years stated in the text.
+
 ## Try the regular expressions
 
 ```powershell
@@ -57,9 +71,11 @@ All patterns live in [`cv_parser/patterns.py`](cv_parser/patterns.py), each comm
 | `DRIVING_LICENSE` | Licence categories | `B, BE`, `B1/BE`, `A, B și C`; case-sensitive categories so the Romanian word "a" is not category A |
 | `SKILLS_SPLIT` | Splits a skills list | `, ; • · \|`, `" / "`, `" - "`, `and`/`și`; keeps `C++`, `C#`, `.NET`, `Node.js`, `CI/CD` intact |
 | `YEARS_EXPERIENCE` | Stated experience | `5+ years of experience`, `2.5 years`, `3 ani de experiență` |
+| `JOB_TITLE_HINT` / `COMPANY_HINT` / `INSTITUTION` | Which part is the title, the company or the school | Lets `Acme Systems \| Backend Developer` be read correctly even when the company comes first |
 
 ### Known limitations
 
 - Six digits followed by a capitalised word (`ID 123456 Python`) can look like a postal code.
 - `2010-11` is read as November 2010 (ISO year-month), not as the range 2010–2011.
+- A year-only period counts from January of the first year to December of the last (`2019 - 2021` = 36 months).
 - A capitalised two-word line that is not in the stop-word list (`Spring Boot`) can look like a name; the parser therefore looks for the name only near the top of the CV.

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
 from cv_parser import __version__
 from cv_parser.extractors import ExtractionError, extract
 from cv_parser.normalizer import normalize
+from cv_parser.parser import parse_file
 from cv_parser.patterns import PATTERNS
 
 
@@ -18,6 +21,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
+
+    p_parse = sub.add_parser("parse", help="extract the author's information from a CV (JSON output)")
+    p_parse.add_argument("file", help="path to a .pdf, .docx, .html or .txt CV")
+    p_parse.add_argument("--output", "-o", help="write the JSON to this file instead of the screen")
+    p_parse.add_argument("--sections", action="store_true", help="include the raw text of each section")
 
     p_extract = sub.add_parser("extract", help="show the text extracted from a CV file")
     p_extract.add_argument("file", help="path to a .pdf, .docx, .html or .txt CV")
@@ -35,15 +43,35 @@ def main(argv: list[str] | None = None) -> int:
     _utf8_console()
     args = build_parser().parse_args(argv)
 
+    if args.command == "parse":
+        return _cmd_parse(args)
     if args.command == "extract":
         return _cmd_extract(args)
     if args.command == "regex":
         return _cmd_regex(args)
 
-    print("CV_Parser: full CV parsing arrives in Phase 4. For now try:\n"
+    print("CV_Parser: the interactive menu arrives in Phase 4. For now try:\n"
+          "  python -m cv_parser parse <file>\n"
           "  python -m cv_parser extract <file>\n"
           "  python -m cv_parser regex\n"
           "  python -m cv_parser regex PHONE \"Tel: 0745.123.456\"")
+    return 0
+
+
+def _cmd_parse(args: argparse.Namespace) -> int:
+    try:
+        result = parse_file(args.file)
+    except ExtractionError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    data = json.dumps(result.to_dict(include_sections=args.sections), ensure_ascii=False, indent=2)
+    if args.output:
+        Path(args.output).write_text(data + "\n", encoding="utf-8")
+        print(f"Saved {args.output}")
+    else:
+        print(data)
+    for warning in result.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
     return 0
 
 
