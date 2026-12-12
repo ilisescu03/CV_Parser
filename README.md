@@ -21,4 +21,6 @@ On Linux/macOS use `python3 -m venv .venv` and `source .venv/bin/activate`.
 python samples/generate_samples.py      # (re)build the sample CVs in samples/
 python -m pytest                        # run the tests
 python -m cv_parser --version           # run the CLI
+python -m cv_parser extract samples\cv_ro.pdf         # show the cleaned text of a CV
+python -m cv_parser extract samples\cv_ro.pdf --raw   # text before clean-up
 ```
