@@ -15,7 +15,7 @@ from cv_parser import patterns as P
 FIELDS = (
     "name", "emails", "phones", "links", "date_of_birth", "address", "postal_code", "city",
     "driving_license", "summary", "experience", "education", "skills", "languages",
-    "certifications", "total_experience_years", "stated_experience_years",
+    "certifications", "total_experience_years", "stated_experience_years", "completeness", "missing", "issues",
 )
 FIELD_ALIASES = {
     "email": "emails", "mail": "emails", "phone": "phones", "tel": "phones", "link": "links",
@@ -25,9 +25,10 @@ FIELD_ALIASES = {
     "jobs": "experience", "job": "experience", "work": "experience", "school": "education",
     "studies": "education", "skill": "skills", "language": "languages", "lang": "languages",
     "certs": "certifications", "certification": "certifications", "years": "total_experience_years",
-    "total": "total_experience_years", "stated": "stated_experience_years",
+    "total": "total_experience_years", "stated": "stated_experience_years", "score": "completeness",
+    "complete": "completeness", "checks": "issues",
 }
-ALWAYS_KEPT = ("source", "format", "warnings")
+ALWAYS_KEPT = ("source", "format", "warnings", "job_match")
 
 
 def resolve_fields(spec: str | Iterable[str] | None) -> list[str] | None:
@@ -103,6 +104,10 @@ def flatten(data: dict) -> dict[str, str]:
             row["education"] = join(_school(e) for e in value)
         elif key == "languages":
             row["languages"] = join(f"{lang['language']} ({lang['level']})" for lang in value)
+        elif key == "job_match":
+            row.update({"match_score": num(value.get("score")), "match_has": join(value.get("matched_skills", [])),
+                        "match_missing": join(value.get("missing_skills", [])),
+                        "match_language_gaps": join(value.get("language_gaps", []))})
         elif isinstance(value, list):
             row[key] = join(value)
         else:
@@ -158,6 +163,7 @@ def _rich_renderables(data: dict):
         ("Postal code", data.get("postal_code")), ("City", data.get("city")),
         ("Driving licence", ", ".join(data.get("driving_license") or [])),
         ("Experience", _years(data.get("total_experience_years"), data.get("stated_experience_years"))),
+        ("Completeness", _completeness(data)),
     ]
     for label, value in rows:
         if value:
@@ -199,8 +205,41 @@ def _rich_renderables(data: dict):
     if data.get("certifications"):
         yield Panel("\n".join(f"• {c}" for c in data["certifications"]), title="Certifications",
                     title_align="left", border_style="magenta")
+    if data.get("job_match"):
+        yield _job_match_panel(data["job_match"])
+    for issue in data.get("issues") or []:
+        yield f"[magenta]? {issue}[/magenta]"
     for warning in data.get("warnings") or []:
         yield f"[yellow]⚠ {warning}[/yellow]"
+
+
+def _completeness(data: dict) -> str:
+    if data.get("completeness") is None:
+        return ""
+    missing = data.get("missing") or []
+    return f"{data['completeness']}%" + (f" (missing: {', '.join(missing)})" if missing else "")
+
+
+def _job_match_panel(m: dict):
+    from rich.panel import Panel
+
+    colour = "green" if m["score"] >= 75 else "yellow" if m["score"] >= 50 else "red"
+    lines = [f"[bold {colour}]{m['score']}% match[/bold {colour}]   "
+             + "  ".join(f"{k}: {v}%" for k, v in m["criteria"].items())]
+    if m["matched_skills"]:
+        lines.append(f"[green]✓ Has:[/green] {', '.join(m['matched_skills'])}")
+    if m["missing_skills"]:
+        lines.append(f"[red]✗ Missing:[/red] {', '.join(m['missing_skills'])}")
+    if m["optional_skills"]:
+        lines.append(f"[dim]Nice to have:[/dim] {', '.join(m['optional_skills'])}"
+                     + (f"  (has {', '.join(m['matched_optional'])})" if m["matched_optional"] else ""))
+    if m["required_years"] is not None:
+        lines.append(f"Experience: needs {m['required_years']:g} years, has {m['candidate_years'] or 0:g}")
+    if m["required_degree"]:
+        lines.append(f"Degree: needs {m['required_degree']}, has {m['candidate_degree'] or 'none found'}")
+    for gap in m["language_gaps"]:
+        lines.append(f"[red]✗ Language:[/red] {gap}")
+    return Panel("\n".join(lines), title="Job match", title_align="left", border_style=colour)
 
 
 def to_text(data: dict) -> str:
@@ -231,17 +270,27 @@ def print_batch_table(rows: list[dict], console=None) -> None:
     from rich.table import Table
 
     console = console or Console()
-    t = Table(title=f"{len(rows)} CV(s)", box=box.ROUNDED, header_style="bold")
-    for col in ("File", "Name", "Email", "Phone", "Years", "Skills", "Notes"):
-        t.add_column(col, justify="right" if col in ("Years", "Skills") else "left",
+    with_match = any(r.get("job_match") for r in rows)
+    if with_match:   # rank the candidates
+        rows = sorted(rows, key=lambda r: -(r.get("job_match") or {}).get("score", -1))
+    t = Table(title=f"{len(rows)} CV(s)" + (", best match first" if with_match else ""),
+              box=box.ROUNDED, header_style="bold")
+    columns = ["File", "Name", "Email", "Phone", "Years", "Skills", "Complete"] + (["Match"] if with_match else []) + ["Notes"]
+    for col in columns:
+        t.add_column(col, justify="right" if col in ("Years", "Skills", "Complete", "Match") else "left",
                      overflow="fold")
     for r in rows:
         warnings = r.get("warnings") or []
         # Only the first clause of the first warning: the table is a summary.
         notes = warnings[0].split(";")[0].rstrip(".") + (" (+more)" if len(warnings) > 1 else "") if warnings else ""
-        t.add_row(_basename(r.get("source", "")), r.get("name") or "", (r.get("emails") or [""])[0],
-                  (r.get("phones") or [""])[0], _str(r.get("total_experience_years")),
-                  str(len(r.get("skills") or [])), f"[yellow]{notes}[/yellow]" if notes else "")
+        cells = [_basename(r.get("source", "")), r.get("name") or "", (r.get("emails") or [""])[0],
+                 (r.get("phones") or [""])[0], _str(r.get("total_experience_years")),
+                 str(len(r.get("skills") or [])),
+                 f"{r['completeness']}%" if r.get("completeness") is not None else ""]
+        if with_match:
+            cells.append(f"[bold]{r['job_match']['score']}%[/bold]" if r.get("job_match") else "")
+        cells.append(f"[yellow]{notes}[/yellow]" if notes else "")
+        t.add_row(*cells)
     console.print(t)
 
 
@@ -263,6 +312,14 @@ def _basename(path: str) -> str:
 
 
 # =========================================================================== highlighting
+
+# One colour per highlighted regex (background colour, readable with dark text).
+HIGHLIGHT_COLOURS = {
+    "SECTION_HEADER": "#c7d2fe", "EMAIL": "#bbf7d0", "EMAIL_OBFUSCATED": "#86efac", "URL": "#a5f3fc",
+    "PHONE": "#fde68a", "DOB": "#fbcfe8", "DATE_RANGE": "#fed7aa", "DATE": "#ffedd5", "DEGREE": "#ddd6fe",
+    "GPA": "#e9d5ff", "LANGUAGE_LEVEL": "#bae6fd", "MOTHER_TONGUE": "#7dd3fc", "ADDRESS": "#d9f99d",
+    "POSTAL_CODE": "#bef264", "DRIVING_LICENSE": "#fecaca", "YEARS_EXPERIENCE": "#fef08a", "NAME": "#f5d0fe",
+}
 
 # Which regexes to highlight, in priority order: when two matches overlap, the first wins.
 HIGHLIGHT_PATTERNS = (
@@ -300,3 +357,22 @@ def segments(text: str, spans: list[tuple[int, int, str]]) -> list[tuple[str, st
     if pos < len(text):
         out.append((text[pos:], None))
     return out
+
+
+def print_highlighted(text: str, console=None) -> None:
+    """Print the CV text with every regex match coloured by pattern, plus a legend."""
+    from rich.console import Console
+    from rich.text import Text
+
+    console = console or Console()
+    spans = find_highlights(text)
+    body = Text(text)
+    for start, end, name in spans:
+        body.stylize(f"black on {HIGHLIGHT_COLOURS[name]}", start, end)
+    used = [n for n in HIGHLIGHT_PATTERNS if any(name == n for _, _, name in spans)]
+    legend = Text(f"{len(spans)} regex matches: ")
+    for name in used:
+        legend.append(f" {name} ", style=f"black on {HIGHLIGHT_COLOURS[name]}")
+        legend.append(" ")
+    console.print(legend)
+    console.print(body)

@@ -17,6 +17,8 @@ if str(ROOT) not in sys.path:  # allow `python web/app.py`
     sys.path.insert(0, str(ROOT))
 
 from cv_parser import formatters as fmt  # noqa: E402
+from cv_parser.anonymizer import anonymize_result, anonymize_text  # noqa: E402
+from cv_parser.matcher import match_job  # noqa: E402
 from cv_parser.extractors import EXTENSION_FORMATS, ExtractionError, extract  # noqa: E402
 from cv_parser.normalizer import normalize  # noqa: E402
 from cv_parser.parser import parse_document  # noqa: E402
@@ -25,13 +27,7 @@ from cv_parser.patterns import PATTERNS  # noqa: E402
 MAX_UPLOAD_MB = 10
 ACCEPT = ",".join(sorted(EXTENSION_FORMATS))
 
-# One colour per highlighted regex (background, readable with dark text).
-HIGHLIGHT_COLOURS = {
-    "SECTION_HEADER": "#c7d2fe", "EMAIL": "#bbf7d0", "EMAIL_OBFUSCATED": "#86efac", "URL": "#a5f3fc",
-    "PHONE": "#fde68a", "DOB": "#fbcfe8", "DATE_RANGE": "#fed7aa", "DATE": "#ffedd5", "DEGREE": "#ddd6fe",
-    "GPA": "#e9d5ff", "LANGUAGE_LEVEL": "#bae6fd", "MOTHER_TONGUE": "#7dd3fc", "ADDRESS": "#d9f99d",
-    "POSTAL_CODE": "#bef264", "DRIVING_LICENSE": "#fecaca", "YEARS_EXPERIENCE": "#fef08a", "NAME": "#f5d0fe",
-}
+HIGHLIGHT_COLOURS = fmt.HIGHLIGHT_COLOURS
 
 
 def create_app() -> Flask:
@@ -64,14 +60,23 @@ def create_app() -> Flask:
             except ExtractionError as exc:
                 return page(error=str(exc).replace(str(path), original).replace(safe, original)), 400
 
+        job_text = (request.form.get("job") or "").strip()
+        anonymize = request.form.get("anonymize") == "on"
+
         result = parse_document(doc, source=original)
+        if job_text:
+            result.job_match = match_job(result, job_text).to_dict()
         data = result.to_dict()
         text = normalize(doc.text)
+        if anonymize:
+            data = anonymize_result(data)
+            text = anonymize_text(text, result.name)
+            original = data["source"]
         spans = fmt.find_highlights(text)
         used = sorted({name for _, _, name in spans}, key=list(HIGHLIGHT_COLOURS).index)
         return page(result=data, filename=original, json_text=fmt.to_json(data),
                     segments=fmt.segments(text, spans), used_patterns=used,
-                    match_count=len(spans))
+                    match_count=len(spans), job_text=job_text, anonymize=anonymize)
 
     @app.errorhandler(413)
     def too_large(_):

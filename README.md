@@ -79,13 +79,66 @@ Upload a CV to see the contact details, experience, education, skills and langua
 every regex match highlighted in its own colour, and the JSON result (download or copy). Uploaded files
 are deleted right after parsing; the limit is 10 MB.
 
+## Extras
+
+### Completeness score and checks
+
+Every result has a `completeness` score (0–100%, weighted: name, email, experience, education and skills
+15 each; phone 10; languages, links and address 5 each), the list of `missing` fields, and `issues`:
+values that were found but look wrong and should be checked by a person:
+
+- the name had to be guessed from the email address;
+- a phone number in an unknown format;
+- a date of birth that gives an unlikely age;
+- a job that ends before it starts, or starts in the future;
+- a grade higher than its scale (`GPA 4.5/4.0`);
+- the CV claims more years of experience than its job dates add up to ("5+ years" is read as a minimum).
+
+### Compare with a job description
+
+```powershell
+python -m cv_parser parse samples\cv_en.pdf --match samples\jobs\job_backend.txt
+python -m cv_parser parse samples\cv_ro.pdf --match "Python, Docker, 3 years of experience, English B2"
+python -m cv_parser batch samples --match samples\jobs\job_backend.txt          # ranks the candidates
+```
+
+The same regexes read the job description: skills from the skill list, `YEARS_EXPERIENCE`, `DEGREE`
+and `LANGUAGE_LEVEL`. Skills written as alternatives ("FastAPI or Django", "AWS/Azure", "Java sau
+Kotlin") count as one requirement met by either; skills after "Nice to have" / "Constituie un avantaj"
+(`NICE_TO_HAVE`) are a bonus, not a requirement. The score weighs skills 60%, experience 15%,
+languages 15% and degree 10% (re-weighted when the job doesn't mention one of them).
+
+### Hide personal data
+
+```powershell
+python -m cv_parser extract samples\cv_ro.pdf --anonymize > cv_anonim.txt   # CV text to share
+python -m cv_parser parse samples\cv_ro.pdf --anonymize -f json             # result without personal data
+python -m cv_parser batch samples --match samples\jobs\job_backend.txt --anonymize -o ranking.csv
+```
+
+Name, emails (also obfuscated), phones, links, date of birth, street address, postal code and the file
+name become `[NAME]`, `[EMAIL]`, `[PHONE]`, `[LINK]`... Skills, experience, education and the city stay.
+The name is only replaced where two or more of its parts appear together, so a candidate called Mihai
+does not turn "Liceul Mihai Eminescu" into "Liceul [NAME] Eminescu".
+
+### Highlighted regex matches in the terminal
+
+```powershell
+python -m cv_parser parse samples\cv_messy.txt --highlight
+```
+
+Prints the CV text with every regex match coloured by pattern (the same view as on the web page).
+
+The menu has these as options 6 (compare with a job) and 7 (highlighted text), and the web page has a
+job description box and a "Hide personal data" checkbox.
+
 ### Extracted fields
 
 Extracted fields: name, emails (also obfuscated ones), phones (normalised to `+40...`), LinkedIn / GitHub /
 website links, date of birth, address, postal code and city, driving licence, summary, experience
 (title, company, period, months, description), education (institution, degree and level, field of study,
 period, GPA), skills, languages with levels, certifications, total years of experience (overlapping jobs
-counted once) and the years stated in the text.
+counted once), the years stated in the text, and the completeness score with missing fields and issues.
 
 ## Try the regular expressions
 

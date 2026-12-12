@@ -9,8 +9,11 @@ from pathlib import Path
 from cv_parser import __version__
 from cv_parser import formatters as fmt
 from cv_parser.extractors import SUPPORTED_FORMATS, EXTENSION_FORMATS, ExtractionError, extract
+from cv_parser.anonymizer import anonymize_result, anonymize_text
+from cv_parser.matcher import match_job
+from cv_parser.models import CVResult
 from cv_parser.normalizer import normalize
-from cv_parser.parser import parse_file
+from cv_parser.parser import parse_document
 from cv_parser.patterns import PATTERNS
 
 OUTPUT_FORMATS = ("table", "json", "csv")
@@ -34,6 +37,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_parse.add_argument("--output", "-o", help="write the result to this file")
     p_parse.add_argument("--fields", help=fields_help)
     p_parse.add_argument("--sections", action="store_true", help="JSON only: include each section's text")
+    p_parse.add_argument("--highlight", action="store_true",
+                         help="table only: also print the CV text with every regex match coloured")
+    p_parse.add_argument("--match", metavar="JOB", help="compare with a job description (file, or the text itself)")
+    p_parse.add_argument("--anonymize", action="store_true", help="hide name, email, phone, address, links...")
 
     p_batch = sub.add_parser("batch", help="parse every CV in a folder")
     p_batch.add_argument("folder", help="folder containing CVs")
@@ -42,10 +49,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("--output", "-o", help="write the results to this file")
     p_batch.add_argument("--fields", help=fields_help)
     p_batch.add_argument("--recursive", "-r", action="store_true", help="also look in sub-folders")
+    p_batch.add_argument("--match", metavar="JOB", help="rank the CVs against a job description (file or text)")
+    p_batch.add_argument("--anonymize", action="store_true", help="hide name, email, phone, address, links...")
 
     p_extract = sub.add_parser("extract", help="show the text extracted from a CV file")
     p_extract.add_argument("file", help="path to a .pdf, .docx, .html or .txt CV")
     p_extract.add_argument("--raw", action="store_true", help="show the text before normalisation")
+    p_extract.add_argument("--anonymize", action="store_true",
+                           help="replace personal data with placeholders (to share the CV)")
 
     p_regex = sub.add_parser("regex", help="list the regexes, or try one on a text or file")
     p_regex.add_argument("name", nargs="?", help="regex name, e.g. EMAIL (omit to list all)")
@@ -76,14 +87,27 @@ def main(argv: list[str] | None = None) -> int:
 # =========================================================================== parse / batch
 
 def _cmd_parse(args: argparse.Namespace) -> int:
+    out_format = args.format or _format_from_extension(args.output)
+    if args.highlight and (out_format != "table" or args.output):
+        return _error("--highlight works only with the table output on the screen.")
     try:
         fields = fmt.resolve_fields(args.fields)
-        result = parse_file(args.file)
+        job_text = read_job(args.match) if args.match else None
+        doc = extract(args.file)
     except (ExtractionError, ValueError) as exc:
         return _error(exc)
 
-    data = fmt.select_fields(result.to_dict(include_sections=args.sections), fields)
-    out_format = args.format or _format_from_extension(args.output)
+    result = parse_document(doc)
+    if job_text is not None:
+        result.job_match = match_job(result, job_text).to_dict()
+    data = result.to_dict(include_sections=args.sections)
+    if args.anonymize:
+        data = anonymize_result(data)
+    data = fmt.select_fields(data, fields)
+
+    if args.highlight:
+        text = normalize(doc.text)
+        fmt.print_highlighted(anonymize_text(text, result.name) if args.anonymize else text)
     if out_format == "json":
         _emit(fmt.to_json(data), args.output)
     elif out_format == "csv":
@@ -105,12 +129,21 @@ def find_cv_files(folder: Path, recursive: bool = False) -> list[Path]:
     return sorted(p for p in candidates if p.is_file() and p.suffix.lower() in extensions)
 
 
-def parse_folder(folder: Path, recursive: bool = False) -> list[dict]:
+def parse_one(path: Path, job_text: str | None = None) -> CVResult:
+    result = parse_document(extract(path))
+    if job_text is not None:
+        result.job_match = match_job(result, job_text).to_dict()
+    return result
+
+
+def parse_folder(folder: Path, recursive: bool = False, job_text: str | None = None,
+                 anonymize: bool = False) -> list[dict]:
     """Parse every CV in `folder`; a file that cannot be read becomes a row with a warning."""
     rows = []
     for path in find_cv_files(folder, recursive):
         try:
-            rows.append(parse_file(path).to_dict())
+            data = parse_one(path, job_text).to_dict()
+            rows.append(anonymize_result(data) if anonymize else data)
         except ExtractionError as exc:
             rows.append({"source": str(path), "format": path.suffix.lstrip(".").lower(), "name": None,
                          "warnings": [f"Error: {exc}"]})
@@ -123,10 +156,12 @@ def _cmd_batch(args: argparse.Namespace) -> int:
         return _error(f"Not a folder: {folder}")
     try:
         fields = fmt.resolve_fields(args.fields)
-    except ValueError as exc:
+        job_text = read_job(args.match) if args.match else None
+    except (ExtractionError, ValueError) as exc:
         return _error(exc)
 
-    rows = [fmt.select_fields(r, fields) for r in parse_folder(folder, args.recursive)]
+    rows = [fmt.select_fields(r, fields)
+            for r in parse_folder(folder, args.recursive, job_text, args.anonymize)]
     if not rows:
         return _error(f"No CV files ({', '.join(SUPPORTED_FORMATS)}) found in {folder}")
 
@@ -140,6 +175,16 @@ def _cmd_batch(args: argparse.Namespace) -> int:
     else:
         fmt.print_batch_table(rows)
     return 0
+
+
+def read_job(spec: str) -> str:
+    """A job description given as a file path (any supported format) or as the text itself."""
+    path = Path(spec)
+    if path.is_file():
+        return extract(path).text
+    if path.suffix.lower() in EXTENSION_FORMATS or "/" in spec or "\\" in spec:
+        raise ExtractionError(f"Job description file not found: {spec}")
+    return spec
 
 
 def _format_from_extension(output: str | None) -> str:
@@ -166,11 +211,13 @@ def _cmd_extract(args: argparse.Namespace) -> int:
         return _error(exc)
 
     text = doc.text if args.raw else normalize(doc.text)
+    if args.anonymize:
+        text = anonymize_text(normalize(doc.text), parse_document(doc).name)
     print(f"# {doc.path.name}  [{doc.format.upper()}, {len(text)} characters"
           f"{', raw' if args.raw else ''}]")
     for warning in doc.warnings:
         print(f"# WARNING: {warning}")
-    if doc.links:
+    if doc.links and not args.anonymize:      # links are personal data too
         print("# Links: " + ", ".join(doc.links))
     print()
     print(text)

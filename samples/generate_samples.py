@@ -277,6 +277,28 @@ def make_messy_txt() -> None:
     (OUT / "cv_messy.txt").write_text(MESSY_TXT, encoding="utf-8")
 
 
+# --------------------------------------------------------------------------- 7. Job description (for --match)
+
+JOB_TXT = (
+    "Backend Developer (Python) - fictional job description used for the demo\n"
+    "\n"
+    "Requirements:\n"
+    "- 3+ years of professional experience building web services\n"
+    "- Bachelor's degree in Computer Science or a similar field\n"
+    "- Python with FastAPI or Django, PostgreSQL, Docker and Kubernetes\n"
+    "- Experience with AWS and CI/CD pipelines\n"
+    "- English \u2013 B2 or higher\n"
+    "\n"
+    "Nice to have: Go, Redis, Terraform, GraphQL\n"
+)
+
+
+def make_job() -> None:
+    # In a sub-folder so `batch samples` does not take it for a CV.
+    (OUT / "jobs").mkdir(exist_ok=True)
+    (OUT / "jobs" / "job_backend.txt").write_text(JOB_TXT, encoding="utf-8")
+
+
 # --------------------------------------------------------------------------- 6. "Scanned" PDF (no text layer)
 
 def make_empty_pdf() -> None:
@@ -289,7 +311,7 @@ def make_empty_pdf() -> None:
 
 
 def main() -> None:
-    makers = [make_en_pdf, make_ro_pdf, make_docx_tables, make_html, make_messy_txt, make_empty_pdf]
+    makers = [make_en_pdf, make_ro_pdf, make_docx_tables, make_html, make_messy_txt, make_empty_pdf, make_job]
     for make in makers:
         make()
     for f in sorted(OUT.iterdir()):

@@ -125,8 +125,12 @@ class CVResult:
     certifications: list[str] = field(default_factory=list)
     total_experience_years: float | None = None
     stated_experience_years: float | None = None
+    completeness: int | None = None          # 0-100, see scoring.py
+    missing: list[str] = field(default_factory=list)
+    issues: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     sections: dict[str, str] = field(default_factory=dict)
+    job_match: dict | None = None            # set when compared with a job description
 
     def to_dict(self, *, include_sections: bool = False) -> dict:
         data = {
@@ -149,8 +153,13 @@ class CVResult:
             "certifications": self.certifications,
             "total_experience_years": self.total_experience_years,
             "stated_experience_years": self.stated_experience_years,
+            "completeness": self.completeness,
+            "missing": self.missing,
+            "issues": self.issues,
             "warnings": self.warnings,
         }
+        if self.job_match is not None:
+            data["job_match"] = self.job_match
         if include_sections:
             data["sections"] = self.sections
         return data

@@ -9,6 +9,7 @@ from cv_parser import fields as F
 from cv_parser.extractors import ExtractedDocument, extract
 from cv_parser.models import CVResult
 from cv_parser.normalizer import normalize
+from cv_parser.scoring import score
 from cv_parser.sectioner import HEADER_KEY, split_sections
 
 
@@ -37,6 +38,7 @@ def parse_text(
     result = CVResult(source=source, format=fmt)
     if not text:
         result.warnings.append("No text found in the document.")
+        score(result, today)
         return result
 
     sections = split_sections(text)
@@ -68,4 +70,5 @@ def parse_text(
     result.stated_experience_years = F.extract_stated_experience(text)
 
     result.sections = {key: section.text for key, section in sections.items()}
+    score(result, today)
     return result

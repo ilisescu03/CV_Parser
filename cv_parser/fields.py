@@ -480,8 +480,17 @@ def extract_skills(section_lines: list[str], full_text: str) -> list[str]:
             if 1 <= len(item) <= MAX_SKILL_LENGTH:
                 declared.append(canonical.get(item.casefold(), item))
 
-    mentioned = [canonical[m.group(0).casefold()] for regex in (exact_re, loose_re) for m in regex.finditer(full_text)]
+    mentioned = [skill for _, _, skill in find_skill_mentions(full_text)]
     return _dedupe_casefold(declared + mentioned)
+
+
+def find_skill_mentions(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, canonical name) of every dictionary skill in `text`, in text order."""
+    names, exact_re, loose_re = load_skill_dictionary()
+    canonical = {n.casefold(): n for n in names}
+    found = [(m.start(), m.end(), canonical[m.group(0).casefold()])
+             for regex in (exact_re, loose_re) for m in regex.finditer(text)]
+    return sorted(found)
 
 
 # =========================================================================== languages

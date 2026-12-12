@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Callable
 
 from cv_parser import formatters as fmt
-from cv_parser.cli import find_cv_files, list_regexes, parse_folder, try_regex
-from cv_parser.extractors import ExtractionError
-from cv_parser.parser import parse_file
+from cv_parser.cli import find_cv_files, list_regexes, parse_folder, parse_one, read_job, try_regex
+from cv_parser.extractors import ExtractionError, extract
+from cv_parser.normalizer import normalize
 from cv_parser.patterns import PATTERNS
 
 MENU = """
@@ -18,6 +18,8 @@ MENU = """
 3. Show one field of the last result
 4. Export the last result (JSON / CSV)
 5. Show the regex list / try a regex
+6. Compare the last result with a job description
+7. Show the last CV's text with highlighted regex matches
 0. Exit"""
 
 
@@ -37,6 +39,7 @@ def run_menu(input_fn: Callable[[str], str] = input, print_fn: Callable[..., Non
         return Path(ask(prompt).strip('"').strip("'"))
 
     last: list[dict] = []
+    last_source: tuple[str, Path] | None = None     # ("file" | "folder", path): to re-run with a job
     try:
         while True:
             print_fn(MENU)
@@ -47,10 +50,11 @@ def run_menu(input_fn: Callable[[str], str] = input, print_fn: Callable[..., Non
             elif choice == "1":
                 path = ask_path("Path to the CV file: ")
                 try:
-                    last = [parse_file(path).to_dict()]
+                    last = [parse_one(path).to_dict()]
                 except ExtractionError as exc:
                     print_fn(f"Error: {exc}")
                     continue
+                last_source = ("file", path)
                 fmt.print_table(last[0])
             elif choice == "2":
                 folder = ask_path("Folder with CVs: ")
@@ -61,6 +65,7 @@ def run_menu(input_fn: Callable[[str], str] = input, print_fn: Callable[..., Non
                     print_fn("No CV files found in that folder.")
                     continue
                 last = parse_folder(folder)
+                last_source = ("folder", folder)
                 fmt.print_batch_table(last)
             elif choice == "3":
                 if not last:
@@ -74,6 +79,27 @@ def run_menu(input_fn: Callable[[str], str] = input, print_fn: Callable[..., Non
                 _export(last, ask, print_fn)
             elif choice == "5":
                 _regex_menu(ask, print_fn)
+            elif choice == "6":
+                if last_source is None:
+                    print_fn("Parse a CV first (option 1 or 2).")
+                    continue
+                spec = ask("Job description file, or paste the job text on one line: ").strip('"')
+                try:
+                    job_text = read_job(spec)
+                    kind, path = last_source
+                    if kind == "file":
+                        last = [parse_one(path, job_text).to_dict()]
+                        fmt.print_table(last[0])
+                    else:
+                        last = parse_folder(path, job_text=job_text)
+                        fmt.print_batch_table(last)
+                except ExtractionError as exc:
+                    print_fn(f"Error: {exc}")
+            elif choice == "7":
+                if last_source is None or last_source[0] != "file":
+                    print_fn("Parse a single CV first (option 1).")
+                    continue
+                fmt.print_highlighted(normalize(extract(last_source[1]).text))
             else:
                 print_fn("Unknown option, type a number from the menu.")
     except _Quit:

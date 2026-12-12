@@ -1,0 +1,10 @@
+Backend Developer (Python) - fictional job description used for the demo
+
+Requirements:
+- 3+ years of professional experience building web services
+- Bachelor's degree in Computer Science or a similar field
+- Python with FastAPI or Django, PostgreSQL, Docker and Kubernetes
+- Experience with AWS and CI/CD pipelines
+- English – B2 or higher
+
+Nice to have: Go, Redis, Terraform, GraphQL

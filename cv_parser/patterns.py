@@ -440,6 +440,18 @@ INSTITUTION = re.compile(r"""
 """, X | I)
 
 
+# =========================================================================== 20. NICE_TO_HAVE (job descriptions)
+
+# Marks the optional part of a job description: skills after it are a bonus, not a requirement.
+NICE_TO_HAVE = re.compile(r"""
+    (?<![\w])
+    (?:nice[ -]to[ -]have|good[ ]to[ ]have|preferred|bonus(?:[ ]points)?|(?:is|would[ ]be)[ ]an?[ ](?:plus|advantage)
+      |a[ ]plus|optional|reprezint[ăa][ ]un[ ]avantaj|constituie[ ]un[ ]avantaj|(?:ar[ ]fi|este)[ ]un[ ]plus
+      |de[ ]dorit|op[țt]ional
+    )(?![\w])
+""", X | I)
+
+
 # =========================================================================== registry
 
 @dataclass(frozen=True)
@@ -499,5 +511,7 @@ PATTERNS: dict[str, PatternSpec] = {
                     ("Bucovina Soft SRL", "Northwind Analytics Ltd.")),
         PatternSpec("INSTITUTION", INSTITUTION, "Words that mark a school or university",
                     ("Universitatea Ștefan cel Mare", "Liceul Teoretic")),
+        PatternSpec("NICE_TO_HAVE", NICE_TO_HAVE, "Job descriptions: start of the optional skills",
+                    ("Nice to have: Go", "Constituie un avantaj: Docker")),
     )
 }

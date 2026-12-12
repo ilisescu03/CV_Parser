@@ -14,7 +14,12 @@
     main { max-width:1100px; margin:0 auto; padding:24px; }
     .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:18px; }
     .card h2 { margin:0 0 12px; font-size:16px; }
-    form.upload { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    form.upload { display:grid; gap:12px; }
+    form.upload .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    textarea { width:100%; min-height:70px; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; resize:vertical; }
+    .score { display:inline-block; min-width:52px; text-align:center; border-radius:999px; padding:2px 10px; font-weight:700; color:#fff; }
+    .good { background:#16a34a; } .ok { background:#d97706; } .bad { background:#dc2626; }
+    .issues li { color:#86198f; }
     button, .button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 16px; font:inherit; cursor:pointer; text-decoration:none; }
     button.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
     .hint { color:var(--muted); font-size:13px; }
@@ -52,8 +57,15 @@
 
   <section class="card">
     <form class="upload" method="post" enctype="multipart/form-data">
-      <input type="file" name="cv" accept="{{ accept }}" required>
-      <button type="submit">Parse CV</button>
+      <div class="row">
+        <input type="file" name="cv" accept="{{ accept }}" required>
+        <button type="submit">Parse CV</button>
+        <label><input type="checkbox" name="anonymize" {% if anonymize %}checked{% endif %}> Hide personal data</label>
+      </div>
+      <details {% if job_text %}open{% endif %}>
+        <summary>Compare with a job description (optional)</summary>
+        <textarea name="job" placeholder="Paste the job description: required skills, years of experience, degree, languages...">{{ job_text or "" }}</textarea>
+      </details>
       <span class="hint">PDF, DOCX, HTML or TXT · max {{ max_mb }} MB · the file is deleted right after parsing</span>
     </form>
   </section>
@@ -73,8 +85,32 @@
       {% if result.total_experience_years is not none %} · {{ result.total_experience_years }} years of experience (from dates){% endif %}
       {% if result.stated_experience_years is not none %} · {{ "%g" | format(result.stated_experience_years) }} stated{% endif %}
     </p>
+    {% if result.completeness is not none %}
+    {% set c = result.completeness %}
+    <p style="margin:8px 0 0">Completeness <span class="score {{ 'good' if c >= 80 else 'ok' if c >= 50 else 'bad' }}">{{ c }}%</span>
+      {% if result.missing %}<span class="muted"> missing: {{ result.missing | join(", ") }}</span>{% endif %}</p>
+    {% endif %}
     {% if result.summary %}<p style="margin-bottom:0">{{ result.summary }}</p>{% endif %}
+    {% if result.issues %}
+    <ul class="issues" style="margin:10px 0 0; padding-left:18px">{% for i in result.issues %}<li>{{ i }}</li>{% endfor %}</ul>
+    {% endif %}
   </section>
+
+  {% if result.job_match %}
+  {% set m = result.job_match %}
+  <section class="card">
+    <h2>Job match <span class="score {{ 'good' if m.score >= 75 else 'ok' if m.score >= 50 else 'bad' }}">{{ m.score }}%</span>
+      <span class="muted" style="font-weight:400; font-size:13px">{% for k, v in m.criteria.items() %}{{ k }} {{ v }}%{% if not loop.last %} · {% endif %}{% endfor %}</span></h2>
+    <dl>
+      {% if m.matched_skills %}<dt>Has</dt><dd><div class="chips">{% for s in m.matched_skills %}<span class="chip" style="background:#dcfce7;color:#166534">✓ {{ s }}</span>{% endfor %}</div></dd>{% endif %}
+      {% if m.missing_skills %}<dt>Missing</dt><dd><div class="chips">{% for s in m.missing_skills %}<span class="chip" style="background:#fee2e2;color:#991b1b">✗ {{ s }}</span>{% endfor %}</div></dd>{% endif %}
+      {% if m.optional_skills %}<dt>Nice to have</dt><dd>{{ m.optional_skills | join(", ") }}{% if m.matched_optional %} <span class="muted">(has {{ m.matched_optional | join(", ") }})</span>{% endif %}</dd>{% endif %}
+      {% if m.required_years is not none %}<dt>Experience</dt><dd>needs {{ "%g" | format(m.required_years) }} years, has {{ "%g" | format(m.candidate_years or 0) }}</dd>{% endif %}
+      {% if m.required_degree %}<dt>Degree</dt><dd>needs {{ m.required_degree }}, has {{ m.candidate_degree or "none found" }}</dd>{% endif %}
+      {% for g in m.language_gaps %}<dt>Language</dt><dd>✗ {{ g }}</dd>{% endfor %}
+    </dl>
+  </section>
+  {% endif %}
 
   <div class="grid">
     <section class="card">
