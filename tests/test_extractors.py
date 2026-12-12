@@ -184,3 +184,30 @@ def test_cli_extract(capsys):
 def test_cli_extract_error_exit_code(capsys):
     assert main(["extract", "no_such_file.pdf"]) == 1
     assert "not found" in capsys.readouterr().err
+
+
+def test_cli_regex_list(capsys):
+    assert main(["regex"]) == 0
+    out = capsys.readouterr().out
+    assert "EMAIL" in out and "DATE_RANGE" in out
+
+
+def test_cli_regex_try_text(capsys):
+    assert main(["regex", "phone", "Tel: 0745.123.456 and 2019 2020 2021"]) == 0
+    out = capsys.readouterr().out
+    assert "1 match(es)" in out and "'0745.123.456'" in out
+
+
+def test_cli_regex_on_file(capsys):
+    assert main(["regex", "EMAIL_OBFUSCATED", "--file", str(SAMPLES / "cv_messy.txt")]) == 0
+    assert "2 match(es)" in capsys.readouterr().out
+
+
+def test_cli_regex_skills_split(capsys):
+    assert main(["regex", "SKILLS_SPLIT", "C++, C# • .NET / Node.js"]) == 0
+    assert "C++ | C# | .NET | Node.js" in capsys.readouterr().out
+
+
+def test_cli_regex_unknown_name(capsys):
+    assert main(["regex", "NOPE", "x"]) == 1
+    assert "unknown regex" in capsys.readouterr().err
