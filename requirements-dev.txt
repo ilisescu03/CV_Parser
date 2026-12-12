@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest>=8.0
+fpdf2>=2.7        # only used by samples/generate_samples.py to build sample PDFs

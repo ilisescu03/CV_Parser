@@ -1,0 +1,21 @@
+CURRICULUM VITAE
+
+RADU Andrei-Cosmin
+radu.andrei [at] example [dot] com  ·  backup: radu(at)example.net
+Mobile: 0722 123 456 ; Work: +40 (21) 555-0123 ext. 12
+Not a phone: 2018 2019 2020 2021
+Portfolio: example.com/radu-portfolio/​
+
+Experience:
+Full-stack devel-
+oper @ Tailspin Toys  (May 2020 — Current)
+Built a conﬁguration service and a workﬂow engine in Node.js.
+Junior Developer, Wingtip SRL   2018–2020
+
+EDUCATION
+Ph.D. candidate, Universitatea Tehnică din Cluj-Napoca (2021 - prezent)
+B.Eng., Universitatea Ştefan cel Mare Suceava, 2014-2018
+
+Skills: C++, C#, ASP.NET Core, .NET, Node.js, SQL/NoSQL, Git
+
+Languages: English (C1); Italian - B2; Romanian: native

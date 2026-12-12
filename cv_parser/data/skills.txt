@@ -1,0 +1,63 @@
+# One skill per line. Matching is case-insensitive; lines starting with # are ignored.
+# Programming languages
+Python
+Java
+JavaScript
+TypeScript
+C
+C++
+C#
+Go
+Rust
+Kotlin
+Swift
+PHP
+Ruby
+SQL
+R
+MATLAB
+Bash
+# Web / frameworks
+HTML
+CSS
+React
+Angular
+Vue.js
+Node.js
+Express
+Django
+Flask
+FastAPI
+Spring Boot
+ASP.NET Core
+.NET
+Laravel
+# Data / ML
+Pandas
+NumPy
+scikit-learn
+TensorFlow
+PyTorch
+Power BI
+Excel
+# Databases
+MySQL
+PostgreSQL
+MongoDB
+SQLite
+Oracle
+Redis
+# Tools / DevOps
+Git
+Docker
+Kubernetes
+Linux
+AWS
+Azure
+GCP
+Jenkins
+CI/CD
+REST
+GraphQL
+Jira
+Figma
