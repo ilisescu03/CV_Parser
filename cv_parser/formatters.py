@@ -73,6 +73,8 @@ def _period(entry: dict) -> str:
 
 def _job(e: dict) -> str:
     who = " @ ".join(x for x in (e.get("title"), e.get("company")) if x) or "?"
+    if e.get("kind") == "volunteering":
+        who += " [volunteering]"
     return f"{who} ({_period(e)})" if _period(e) else who
 
 
@@ -179,7 +181,8 @@ def _rich_renderables(data: dict):
         for col in ("Title", "Company", "Period", "Months"):
             t.add_column(col, justify="right" if col == "Months" else "left")
         for e in data["experience"]:
-            t.add_row(e.get("title") or "", e.get("company") or "", _period(e), _str(e.get("months")))
+            title = (e.get("title") or "") + (" [dim](volunteering)[/dim]" if e.get("kind") == "volunteering" else "")
+            t.add_row(title, e.get("company") or "", _period(e), _str(e.get("months")))
         yield t
 
     if data.get("education"):

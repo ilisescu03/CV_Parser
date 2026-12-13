@@ -120,14 +120,20 @@ def deobfuscate_email(text: str) -> str:
 _PHONE_EXT = re.compile(r"[ ]*(?:ext\.?|extension|int\.?|interior|x)[ ]*(\d{1,5})$", re.I)
 
 
+_TRUNK_ZERO = re.compile(r"^([ ]*\(?\+[ ]?\d{1,3}+\)?)(?:[ .-]+|(?<=\)))\(?0\)?[ .-]*(?=\d)")
+
+
 def normalize_phone(text: str) -> str:
     """Return a phone number in E.164 form when possible: '0745.123.456' -> '+40745123456'."""
     ext = ""
     m = _PHONE_EXT.search(text)
     if m:
         ext, text = f" ext. {m.group(1)}", text[:m.start()]
+    # "+40 0745..." / "(+40) 0745..." / "+44 (0)20...": drop the national trunk 0
+    # written after the country code.
+    text = _TRUNK_ZERO.sub(r"\1", text)
     digits = re.sub(r"\D", "", text)
-    if text.strip().startswith("+"):
+    if text.strip().lstrip("(").startswith("+"):
         number = "+" + digits
     elif digits.startswith("00"):
         number = "+" + digits[2:]
@@ -148,15 +154,22 @@ _SOCIAL = re.compile(r"(?:facebook|twitter|x|instagram|gitlab|bitbucket|behance|
                      r"|medium|youtube|scholar\.google|researchgate|orcid)\.(?:com|org)", re.I)
 
 
-def extract_links(text: str, links: list[str] = ()) -> Links:
+def extract_links(text: str, links: list[str] = (), contact_text: str = "") -> Links:
     candidates = [m.group(0) for m in P.URL.finditer(text)]
     candidates += [link for link in links if link.lower().startswith(("http://", "https://", "www."))]
 
     result = Links()
     seen = set()
+    sites: list[str] = []
+    repo_owners: list[str] = []
+    keys = [_url_key(u) for u in candidates]
     for url in candidates:
         key = _url_key(url)
         if key in seen:
+            continue
+        # A URL wrapped onto two lines is read as its first half ("github.com/ana/red-cat-");
+        # drop it when the whole link is also known.
+        if key.endswith(("-", "/", "_")) and any(k != key and k.startswith(key) for k in keys):
             continue
         seen.add(key)
         if (m := P.LINKEDIN.search(url)) and result.linkedin is None:
@@ -165,11 +178,28 @@ def extract_links(text: str, links: list[str] = ()) -> Links:
             result.github = f"github.com/{m.group('handle')}"
         elif P.LINKEDIN.search(url) or P.GITHUB.search(url) or "github.com" in key or _SOCIAL.search(url):
             result.other.append(url)
-        elif result.website is None:
-            result.website = url
+            if repo := _GITHUB_REPO.match(key):
+                repo_owners.append(repo.group(1))
         else:
-            result.other.append(url)
+            sites.append(url)
+
+    # The personal site: a link to a whole site ("janedoe.dev") rather than to one
+    # page of it ("studio.itch.io/game"), preferably one written in the header / contact
+    # block rather than under a project; the rest go to `other`.
+    if sites:
+        contact = contact_text.lower()
+        roots = [u for u in sites if "/" not in _url_key(u)]
+        result.website = next((u for u in roots if _url_key(u) in contact), None) \
+            or next(iter(roots), sites[0])
+        result.other.extend(u for u in sites if u != result.website)
+    # Only repository links ("github.com/ana/shop", "github.com/ana/blog"): the profile is their owner.
+    if result.github is None and repo_owners and len(set(o.lower() for o in repo_owners)) == 1:
+        result.github = f"github.com/{repo_owners[0]}"
     return result
+
+
+_GITHUB_REPO = re.compile(r"^github\.com/(?!orgs/|features/|topics/|about|pricing|sponsors/)"
+                          r"([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/[\w.-]+", re.I)
 
 
 def _url_key(url: str) -> str:
@@ -268,8 +298,10 @@ class _Entry:
     period: Period
     head: str                          # text of the dated line without the dates
     prev: str | None                   # line before (or after) used as part of the heading
+    prev_after: bool = False           # True when `prev` is the line after the dates
     lines: list[str] = field(default_factory=list)          # every line of the entry
     description: list[str] = field(default_factory=list)
+    context: list[str] = field(default_factory=list)        # first lines, dated line -> head
 
 
 def clean_fragment(text: str) -> str:
@@ -288,17 +320,31 @@ def _is_heading_candidate(line: str) -> bool:
         and not s.endswith(":") and not P.DATE_RANGE.search(s)
 
 
+_HEADING_SMALL_WORDS = {"of", "for", "and", "the", "in", "at", "on", "de", "la", "din", "și", "si", "în", "&", "|"}
+
+
+def _title_case(line: str) -> bool:
+    """True for a heading-like line ("Nordic Centre for Ocean Studies, Bergen"),
+    false for a sentence ("Built the payment APIs for ...")."""
+    words = [w for w in re.findall(r"[^\W\d_][\w'’.&-]*", line) if w.lower() not in _HEADING_SMALL_WORDS]
+    return bool(words) and sum(w[0].isupper() for w in words) / len(words) >= 0.6
+
+
 def split_entries(
     lines: list[str],
     needs_more: Callable[[str], bool],
     remove: tuple[re.Pattern, ...] = (),
+    useful: Callable[[str], bool] | None = None,
 ) -> list[_Entry]:
     """Split a section into entries anchored on lines that contain a date range.
 
     For each dated line, the dates (and anything matched by `remove`) are cut out;
     what is left is the entry heading. If `needs_more(heading)` says it is incomplete,
     the nearest non-blank line before it is added (or, when the section puts dates
-    first, the line after it). Lines up to the next entry are its description.
+    first, the line after it). The line after is also used when there is no line
+    before, or when `useful` says the line after helps and the one before does not
+    ("02/2023 – now Bacau" followed by "Bachelor's Degree ..."). It must look like
+    a heading, not a sentence. Lines up to the next entry are its description.
     """
     dated = [(i, m) for i, line in enumerate(lines) if (m := P.DATE_RANGE.search(line))]
     if not dated:
@@ -328,13 +374,19 @@ def split_entries(
         head = head_of(i, m)
         prev_idx = None
         if needs_more(head):
+            nxt = dated[k + 1][0] if k + 1 < len(dated) else len(lines)
+            after = neighbour(i, +1, i, nxt)
             if dates_first:
-                nxt = dated[k + 1][0] if k + 1 < len(dated) else len(lines)
-                prev_idx = neighbour(i, +1, i, nxt)
+                prev_idx = after
             else:
                 floor = dated[k - 1][0] if k else -1
                 prev_idx = neighbour(i, -1, floor, i)
-        entries.append(_Entry(parse_period(m), head, lines[prev_idx].strip() if prev_idx is not None else None))
+                if after is not None and _title_case(lines[after]) and (
+                        prev_idx is None
+                        or useful is not None and not useful(lines[prev_idx]) and useful(lines[after])):
+                    prev_idx = after
+        entries.append(_Entry(parse_period(m), head, lines[prev_idx].strip() if prev_idx is not None else None,
+                              prev_after=prev_idx is not None and prev_idx > i))
         starts.append(prev_idx if (prev_idx is not None and prev_idx < i) else i)
         used_after.append(prev_idx if (prev_idx is not None and prev_idx > i) else None)
 
@@ -344,6 +396,8 @@ def split_entries(
         body = [j for j in range(i + 1, end) if j != used_after[k]]
         entry.lines = [lines[j] for j in range(starts[k], end) if lines[j].strip()]
         entry.description = [strip_bullet(lines[j]) for j in body if lines[j].strip()]
+        entry.context = [entry.head if j == i else lines[j].strip()
+                         for j in range(starts[k], min(end, i + 5)) if lines[j].strip()]
     return entries
 
 
@@ -377,16 +431,34 @@ def _looks_like_company(text: str) -> bool:
     return bool(P.COMPANY_HINT.search(text)) and not P.JOB_TITLE_HINT.search(text)
 
 
-def extract_experience(lines: list[str], today: date) -> list[Experience]:
+# "..., London, UK. Responsibilities included:" — the Europass lead-in to the duties list.
+_DUTIES_LEAD = re.compile(r"[ ,.;:]*\b(?:main[ ]+)?(?:responsibilities|duties|tasks|activities)"
+                          r"(?:[ ]+(?:include[ds]?|included|were))?[ ]*:?[ ]*$", re.I)
+_ABBREVIATION_END = re.compile(r"(?:\b[A-Za-z]\.){2,}$|\b(?:Inc|Ltd|Corp|Co|Bros|Jr|Sr)\.$")
+
+
+def _tidy_part(text: str | None) -> str | None:
+    """Drop the sentence full stop of 'Athens, Greece.' but keep 'Acme Inc.' / 'S.R.L.'."""
+    if not text:
+        return text
+    text = text.strip(_EDGE_SEPS + " ")
+    if text.endswith(".") and not _ABBREVIATION_END.search(text):
+        text = text[:-1].rstrip()
+    return text or None
+
+
+def extract_experience(lines: list[str], today: date, kind: str = "work") -> list[Experience]:
     def needs_more(head: str) -> bool:
         return split_title_company(head)[1] is None
 
     result = []
-    for entry in split_entries(lines, needs_more):
+    for entry in split_entries(lines, needs_more, remove=(P.URL, _DUTIES_LEAD)):
         title, company = split_title_company(entry.head)
         if entry.prev:
-            other_title, other_company = split_title_company(entry.prev)
-            if other_company:                       # previous line has both parts
+            other_title, other_company = split_title_company(_DUTIES_LEAD.sub("", entry.prev))
+            if entry.prev_after and title and P.JOB_TITLE_HINT.search(title):
+                company = _DUTIES_LEAD.sub("", entry.prev)   # "Officer" then "Nordic Centre, Bergen."
+            elif other_company:                     # the other line has both parts
                 title, company = other_title, other_company
             elif title is None:
                 title = other_title
@@ -394,19 +466,60 @@ def extract_experience(lines: list[str], today: date) -> list[Experience]:
                 company = other_title               # "Acme SRL" above "Developer, 2019-2021"
             else:
                 title, company = other_title, title  # "Developer" above "Acme SRL — 2019-2021"
-        result.append(Experience(title=title, company=company, period=entry.period,
-                                 months=entry.period.months(today), description=entry.description))
+        result.append(Experience(title=_tidy_part(title), company=_tidy_part(company), period=entry.period,
+                                 months=entry.period.months(today), description=entry.description, kind=kind))
     return result
 
 
 # =========================================================================== education
 
-_FIELD_AFTER_DEGREE = re.compile(r"^[ ]*(?:(?:of|in|în|de|la)[ ]+)?(?:(?:science|arts)[ ]+(?:in|of)[ ]+)?"
-                                 r"(?P<field>[^,|–—()]+)", re.I)
+_FIELD_AFTER_DEGREE = re.compile(r"^[ ]*(?:\([^)]*\)[ ]*)?(?:degree[ ]+)?(?:(?:of|in|în|de|la)[ ]+)?"
+                                 r"(?:(?:science|arts)[ ]+(?:in|of)[ ]+)?(?P<field>[^,|–—()\n]+)", re.I)
 # Words after a degree that describe its status, not the field of study.
 _NOT_A_FIELD = re.compile(r"^(?:candidate|student|in[ ]progress|ongoing|degree|diploma|programme?|program|"
                           r"[îi]n[ ]curs|absolvent|graduate)\b", re.I)
 _SEGMENT_SPLIT = re.compile(r"[ ]*(?:,|\||[ ][–—-][ ]|[–—])[ ]*")
+
+
+# Words that end a school name when reading leftwards from "University" / "School":
+# "Bachelor's Degree in Computer Science | Vasile Alecsandri University".
+_NAME_PARTICLES = {"of", "de", "din", "cel", "the", "and", "și", "si", "for", "la", "du", "des", "der"}
+_NOT_INSTITUTION_WORDS = re.compile(
+    r"^(?:degree|diploma|graduate|absolvent\w*|student|candidate|programme?|program|level|in|at|la"
+    r"|sciences?|studies|engineering|informatics?|mathematics|economics|law|medicine|arts|design|management"
+    r"|administration|business|physics|chemistry|biology|history|philology|psychology|communications?"
+    r"|informatic[ăa]|inginerie|[șs]tiin[țt]e|matematic[ăa]|economie|drept|calculatoare)$", re.I)
+# Europass "Level in EQF: EQF level 6" -> degree level.
+_EQF = re.compile(r"\bEQF[ ]*level[ ]*(?P<level>[2-8])\b", re.I)
+_EQF_LEVELS = {"4": "highschool", "6": "bachelor", "7": "master", "8": "doctorate"}
+_HIGHSCHOOL_NAME = re.compile(r"liceu|high[ ]school|lyceum|colegiul|national[ ]college", re.I)
+
+
+def _institution(context: list[str]) -> tuple[str | None, int | None]:
+    """School name from the first lines of an entry, and the line it starts on.
+
+    Takes the separator-delimited segment that holds the keyword, trims words before the
+    name ("Computer Science", "Graduate"), and continues onto the next line when the name
+    is cut after a particle ("Vasile Alecsandri University Of" / "Bacau - Faculty of ...").
+    """
+    for n, line in enumerate(context):
+        for segment in _SEGMENT_SPLIT.split(line):
+            m = P.INSTITUTION.search(segment)
+            if not m:
+                continue
+            words = segment[:m.start()].split()
+            keep = 0
+            for word in reversed(words):
+                bare = word.strip("„“”\"'()")
+                if _NOT_INSTITUTION_WORDS.match(bare) or not (bare[:1].isupper() or bare.lower() in _NAME_PARTICLES):
+                    break
+                keep += 1
+            name = " ".join(words[len(words) - keep:] + [segment[m.start():].strip()])
+            last = name.split()[-1].lower()
+            if last in _NAME_PARTICLES and line.rstrip().endswith(segment.rstrip()) and n + 1 < len(context):
+                name += " " + _SEGMENT_SPLIT.split(context[n + 1])[0].strip()
+            return name.strip(_EDGE_SEPS + " ") or None, n
+    return None, None
 
 
 def extract_education(lines: list[str]) -> list[Education]:
@@ -414,24 +527,30 @@ def extract_education(lines: list[str]) -> list[Education]:
         return not (P.DEGREE.search(head) or P.INSTITUTION.search(head))
 
     result = []
-    for entry in split_entries(lines, needs_more, remove=(P.GPA,)):
-        text = ", ".join(t for t in (entry.prev, entry.head) if t)
-        degree_match = P.DEGREE.search(text)
+    for entry in split_entries(lines, needs_more, remove=(P.GPA,), useful=lambda line: not needs_more(line)):
+        context = entry.context
+        degree_line = next((line for line in context if P.DEGREE.search(line)), "")
+        degree_match = P.DEGREE.search(degree_line)
         degree = degree_match.group(0) if degree_match else None
         level = degree_match.lastgroup if degree_match else None
+        institution, _ = _institution(context)
 
         field_of_study = None
         if degree_match:
-            fm = _FIELD_AFTER_DEGREE.match(text[degree_match.end():])
+            rest = degree_line[degree_match.end():]
+            if institution:                          # the field ends where the school name starts
+                cut = rest.find(institution.split()[0])
+                rest = rest[:cut] if cut > 0 else rest
+            fm = _FIELD_AFTER_DEGREE.match(rest)
             candidate = fm.group("field").strip(_EDGE_SEPS + " ") if fm else ""
             if candidate and not (P.INSTITUTION.search(candidate) or P.JOB_TITLE_HINT.search(candidate)
                                   or _NOT_A_FIELD.match(candidate)):
                 field_of_study = candidate
 
-        segments = [s for s in _SEGMENT_SPLIT.split(text) if s.strip()]
-        institution = next((s.strip() for s in segments if P.INSTITUTION.search(s)), None)
-        if level is None and institution and re.search(r"liceu|high[ ]school|lyceum|colegiul", institution, re.I):
+        if level is None and institution and _HIGHSCHOOL_NAME.search(institution):
             level = "highschool"
+        if level is None and (eqf := _EQF.search("\n".join(entry.lines))):
+            level = _EQF_LEVELS.get(eqf.group("level"))
 
         gpa_match = P.GPA.search("\n".join(entry.lines))
         result.append(Education(
@@ -469,16 +588,55 @@ def load_skill_dictionary() -> tuple[tuple[str, ...], re.Pattern, re.Pattern]:
     return names, compile_(exact, 0), compile_(loose, re.I)
 
 
+# Lines of a skills section that are not skills: proficiency labels used as sub-headings,
+# Europass labels ("Computer skills ▪ ..."), language grids and the driving licence.
+_SKILL_LEVEL_LABEL = re.compile(r"^(?:proficient|expert|advanced|intermediate|beginner|basic|entry[ ]level"
+                                r"|familiar|good|very[ ]good|avansat|mediu|[îi]ncep[ăa]tor)$", re.I)
+_SKILL_LINE_SKIP = re.compile(r"^(?:understanding|speaking|writing|listening|reading|spoken|levels?\b"
+                              r"|common[ ]european|other[ ]languages?|other[ ]language\(s\))", re.I)
+MAX_SKILL_WORDS = 4
+PROSE_LINE_WORDS = 9
+_FUNCTION_WORDS = re.compile(r"\b(?:the|with|through|of|to|for|which|in|on|by|as|from|cu|pentru|prin|din|care)\b", re.I)
+_CEFR_ANY = re.compile(r"(?<![\w])[ABC][12](?![\w])")
+
+
+def _is_prose(line: str) -> bool:
+    """A sentence (or the wrapped continuation of one), not a list of skills."""
+    words = line.split()
+    continuation = line[:1].islower() and (not re.search(r"[,;|•·▪]", line) or _FUNCTION_WORDS.search(line))
+    return (continuation or line.endswith(".") and len(words) >= 5
+            or len(words) >= PROSE_LINE_WORDS and len(_FUNCTION_WORDS.findall(line)) >= 2)
+
+
+def _skill_items(line: str, canonical: dict[str, str]) -> list[str]:
+    """Skills declared on one line of the skills section."""
+    line = strip_bullet(line)
+    if (not line or _SKILL_LINE_SKIP.match(line) or P.MOTHER_TONGUE.search(line)
+            or P.DRIVING_LICENSE.search(line) or P.LANGUAGE_LEVEL.search(line) or _CEFR_ANY.search(line)):
+        return []
+    if _is_prose(line):
+        return []                                      # a sentence: only dictionary skills count
+    items = []
+    for item in P.SKILLS_SPLIT.split(line):
+        item = item.strip(" :").rstrip(".")            # keep the leading dot of ".NET"
+        if not item or _SKILL_LEVEL_LABEL.match(item) or re.search(r"\bskills$", item, re.I):
+            continue
+        if item.casefold() in canonical:
+            items.append(canonical[item.casefold()])
+            continue
+        inside = [skill for _, _, skill in find_skill_mentions(item)]
+        if len(item.split()) >= 2 and inside:          # "Unity C# Git GitHub" -> four skills
+            items.extend(inside)
+        elif len(item) > 1 and len(item.split()) <= MAX_SKILL_WORDS and len(item) <= MAX_SKILL_LENGTH:
+            items.append(item)
+    return items
+
+
 def extract_skills(section_lines: list[str], full_text: str) -> list[str]:
     names, exact_re, loose_re = load_skill_dictionary()
     canonical = {n.casefold(): n for n in names}
 
-    declared = []
-    for line in section_lines:
-        for item in P.SKILLS_SPLIT.split(strip_bullet(line)):
-            item = item.strip(" :").rstrip(".")      # keep the leading dot of ".NET"
-            if 1 <= len(item) <= MAX_SKILL_LENGTH:
-                declared.append(canonical.get(item.casefold(), item))
+    declared = [item for line in section_lines for item in _skill_items(line, canonical)]
 
     mentioned = [skill for _, _, skill in find_skill_mentions(full_text)]
     return _dedupe_casefold(declared + mentioned)
@@ -489,7 +647,8 @@ def find_skill_mentions(text: str) -> list[tuple[int, int, str]]:
     names, exact_re, loose_re = load_skill_dictionary()
     canonical = {n.casefold(): n for n in names}
     found = [(m.start(), m.end(), canonical[m.group(0).casefold()])
-             for regex in (exact_re, loose_re) for m in regex.finditer(text)]
+             for regex in (exact_re, loose_re) for m in regex.finditer(text)
+             if not (m.end() - m.start() == 1 and text[m.end():m.end() + 1] == ".")]
     return sorted(found)
 
 
@@ -527,14 +686,46 @@ def canonical_level(level: str) -> str:
     return _LEVEL_WORDS.get(_ascii(level).lower(), level.lower())
 
 
+_LANGUAGE_LIST_SPLIT = re.compile(r"[ ]*(?:,|;|\band\b|\b[șs]i\b)[ ]*", re.I)
+# Europass self-assessment grid: a language on its own line, then one line per skill.
+_GRID_LANGUAGE = re.compile(rf"^[ ]*(?P<language>{P.LANGUAGE_NAMES})[ ]*$", re.X | re.I)
+_GRID_ROW = re.compile(r"^[ ]*(?:listening|reading|spoken[ ]+(?:interaction|production)|writing|speaking"
+                       r"|ascultare|citire|participare[ ]+la[ ]+conversa[țt]ie|discurs[ ]+oral|scriere)"
+                       r"[ ]*:?[ ]*(?P<level>[ABC][12])\b", re.I)
+_CEFR_ORDER = ["A1", "A2", "B1", "B2", "C1", "C2"]
+
+
+def _grid_languages(text: str) -> list[Language]:
+    """'English' / 'Listening B2' / 'Reading B2' / 'Writing B1' -> English B2 (the most
+    common level; on a tie, the higher one)."""
+    result, lines = [], text.split("\n")
+    for i, line in enumerate(lines):
+        m = _GRID_LANGUAGE.match(line)
+        if not m:
+            continue
+        levels = []
+        for row in lines[i + 1:i + 8]:
+            if not (r := _GRID_ROW.match(row)):
+                break
+            levels.append(r.group("level").upper())
+        if levels:
+            best = max(set(levels), key=lambda lv: (levels.count(lv), _CEFR_ORDER.index(lv)))
+            result.append(Language(canonical_language(m.group("language")), best))
+    return result
+
+
 def extract_languages(text: str) -> list[Language]:
     found: dict[str, Language] = {}
     for m in P.MOTHER_TONGUE.finditer(text):
-        lang = canonical_language(m.group("language"))
-        found.setdefault(lang, Language(lang, "native"))
+        for name in _LANGUAGE_LIST_SPLIT.split(m.group("language")):
+            if name:
+                lang = canonical_language(name)
+                found.setdefault(lang, Language(lang, "native"))
     for m in P.LANGUAGE_LEVEL.finditer(text):
         lang = canonical_language(m.group("language"))
         found.setdefault(lang, Language(lang, canonical_level(m.group("level"))))
+    for language in _grid_languages(text):
+        found.setdefault(language.language, language)
     return list(found.values())
 
 

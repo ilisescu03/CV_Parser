@@ -114,7 +114,8 @@ SECTION_KEYWORDS: dict[str, str] = {
                    |formare(?:[ ]+profesional[ăa])?""",
     "languages": r"""(?:foreign[ ]+)?languages?(?:[ ]+skills)?|limbi(?:[ ]+str[ăa]ine|[ ]+cunoscute|[ ]+moderne)?
                    |competen[țt]e[ ]+lingvistice""",
-    "skills": r"""(?:technical[ ]+|core[ ]+|key[ ]+|it[ ]+|digital[ ]+|computer[ ]+|soft[ ]+|hard[ ]+)?skills
+    "skills": r"""(?:technical[ ]+|core[ ]+|key[ ]+|it[ ]+|digital[ ]+|computer[ ]+|soft[ ]+|hard[ ]+
+                      |personal[ ]+|other[ ]+|professional[ ]+|additional[ ]+)?skills
                    |competenc(?:i)?es|technologies|tech(?:nical)?[ ]+stack|abilit[ăa][țt]i
                    |competen[țt]e(?:[ ]+(?:tehnice|digitale|personale|profesionale|informatice))?|aptitudini""",
     "certifications": r"""certifications?|certificates|licen[sc]es(?:[ ]+(?:&|and)[ ]+certifications)?
@@ -125,6 +126,8 @@ SECTION_KEYWORDS: dict[str, str] = {
     "volunteering": r"""volunteer(?:ing|[ ]+experience)?|voluntariat""",
     "interests": r"""interests|hobbies|hobby-uri|interese|pasiuni""",
     "references": r"""references|referin[țt]e|recomand[ăa]ri""",
+    "additional": r"""(?:additional|other)[ ]+information|informa[țt]ii[ ]+(?:suplimentare|adi[țt]ionale)
+                   |alte[ ]+informa[țt]ii""",
 }
 SECTION_ALTERNATION = "|".join(f"(?P<{key}>{alts})" for key, alts in SECTION_KEYWORDS.items())
 # The same keywords without named groups, for use inside other patterns.
@@ -172,8 +175,9 @@ PHONE = re.compile(r"""
     (?!(?:(?:19|20)\d{2}(?!\d)[ .,/–-]*){2,})   # not a list of years: "2018 2019 2020"
     (?!\d{1,3}(?:\.\d{1,3}){3}(?!\d))           # not an IP address
     (?:\+[ ]?)?                                 # optional international "+"
-    (?:\(\d{1,5}\)|\d{1,5})                     # first group, maybe in brackets: (0230)
-    (?:[ .-]?(?:\(\d{1,5}\)|\d{1,5})){1,7}      # more groups, one separator each
+    (?:\(\+?[ ]?\d{1,5}\)|\d{1,5}+)              # first group, maybe in brackets: (0230) · (+40)
+    (?:[ .-]?(?:\(\d{1,5}\)|\d{1,5}+)){1,7}     # more groups, one separator each; a group
+                                                #   takes its whole digit run ("+40" is not "+4" "0")
     (?:[ ]*(?:ext\.?|extension|int\.?|interior|x)[ ]*\d{1,5})?   # extension
     (?!\d)
 """, X | I)
@@ -236,6 +240,7 @@ DATE_RANGE = re.compile(_build(r"""
 
 SECTION_HEADER = re.compile(_build(r"""
     ^[ ]*
+    (?![•*▪■◦‣·-][^:\n]*:[ ]*\S)              # "• Tech Stack: Unity" is a list item, not a heading
     (?:(?:\d{1,2}|[IVX]{1,4})[.)][ ]*)?        # numbering: "1. " · "II) "
     (?:[-–—=•*▪■#]+[ ]*)?                     # decoration: "== " · "• "
     (?:<<SECTIONS>>)
@@ -284,9 +289,9 @@ DEGREE = re.compile(r"""
     (?<![\w.])
     (?:
         (?P<doctorate>Ph\.?[ ]?D\.?|Doctorate|Doctoral|Doctorat(?:ul)?|Dr\.[ ]?Ing\.)
-      | (?P<master>Master(?:'s|at|atul|ul)?|M\.?[ ]?Sc\.?|M\.[ ]?Eng\.|MEng|M\.[ ]?A\.|M\.[ ]?S\.|MBA|Magistru)
+      | (?P<master>Master(?:'s|at|atul|ul)?|M\.?[ ]?Sc\.?|M\.[ ]?Eng\.|MEng|M\.[ ]?A\.|M\.[ ]?S\.|MBA|Magistru|(?-i:MA|MSc))
       | (?P<bachelor>Diplom[ăa][ ]+de[ ]+(?:licen[țt][ăa]|inginer)|Bachelor(?:'s)?|B\.?[ ]?Sc\.?
-                     |B\.[ ]?Eng\.|BEng|B\.[ ]?A\.|B\.[ ]?S\.|Licen[țt][ăa]|Inginer)
+                     |B\.[ ]?Eng\.|BEng|B\.[ ]?A\.|B\.[ ]?S\.|Licen[țt][ăa]|Inginer|(?-i:BA|BSc))
       | (?P<highschool>Diplom[ăa][ ]+de[ ]+bacalaureat|High[ -]?School(?:[ ]+Diploma)?
                      |Baccalaureate|Bacalaureat|A[ -]Levels?)
     )
@@ -327,9 +332,10 @@ LANGUAGE_LEVEL = re.compile(_build(r"""
 
 MOTHER_TONGUE = re.compile(_build(r"""
     (?<![\w])
-    (?:limba[ ]+matern[ăa]|limbi[ ]+materne|mother[ ]+tongues?|native[ ]+languages?|first[ ]+language)
+    (?:limba[ ]+matern[ăa]|limbi[ ]+materne|limb(?:a|i)[ ]+matern(?:[ăa]|e)[ ]*\(e\)
+      |mother[ ]+tongue(?:s|\(s\))?|native[ ]+languages?|first[ ]+language)
     [ ]*[:|–-]?[ ]*
-    (?P<language><<LANGS>>)
+    (?P<language><<LANGS>>(?:[ ]*(?:,|;|\band\b|\b[șs]i\b)[ ]*<<LANGS>>)*)   # one or more: "Greek, English"
 """, LANGS=LANGUAGE_NAMES), X | I)
 
 
@@ -360,11 +366,12 @@ POSTAL_CODE = re.compile(_build(r"""
 ADDRESS = re.compile(_build(r"""
     (?<![\w])
     (?:
-        (?:str(?:ada)?\.?|bd\.?|b-dul|bulevardul|calea|aleea|[șs]os(?:eaua)?\.?|pia[țt]a|splaiul|intrarea)
-        [ ]+[<<U>><<L>>0-9][^\n|]{2,100}                  # "Str. Universității nr. 13, bl. A2..."
-      | \d{1,5}[ ]+(?-i:[<<U>>][<<L>>]+[ ]+){1,3}
-        (?:street|st\.|avenue|ave\.?|road|rd\.|lane|boulevard|blvd\.?|drive|dr\.)[^\n|]{0,80}
-                                                          # "221 Baker Street, London"
+        (?:str(?:ada)?|bd|b-dul|bulevardul|calea|aleea|[șs]os(?:eaua)?|pia[țt]a|splaiul|intrarea)
+        (?:\.[ ]*|[ ]+)                                  # "Str. X" · "Str.X" · "Strada X"
+        [<<U>><<L>>0-9][^\n|]{2,100}                     # "Str. Universității nr. 13, bl. A2..."
+      | \d{1,5}(?:[-–/]\d{1,5})?[a-z]?[ ]+(?-i:[<<U>>][<<L>>]+[ ]+){1,3}
+        (?:street|st|avenue|ave|road|rd|lane|boulevard|blvd|drive|dr)\.?(?![\w])[^\n|]{0,80}
+                                                          # "221 Baker Street, London" · "14-16 Harbour St"
     )
 """, U=UPPER, L=LOWER), X | I)
 
@@ -376,7 +383,7 @@ _LICENCE_CAT = r"(?-i:AM|A1|A2|A|B1|BE|B|C1E|C1|CE|C|D1E|D1|DE|D|Tr|Tb|Tv)"   # 
 DRIVING_LICENSE = re.compile(_build(r"""
     (?<![\w])
     (?:driving[ ]+licen[cs]e|driver'?s[ ]+licen[cs]e|permis(?:[ ]+de[ ]+conducere|[ ]+auto)?)
-    [ ]*(?:[:–-][ ]*)?
+    [ ]*(?:[:–|▪•-][ ]*)?
     (?:categor(?:y|ies|ia|iile|ii)[ ]*[:]?[ ]*)?
     (?P<categories><<CAT>>(?:[ ]*(?:,|/|&|\band\b|\b[șs]i\b)[ ]*<<CAT>>)*)
     (?![\w])

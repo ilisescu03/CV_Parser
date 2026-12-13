@@ -156,7 +156,7 @@
       <tr><th>Title</th><th>Company</th><th>Period</th><th style="text-align:right">Months</th></tr>
       {% for e in result.experience %}
       <tr>
-        <td>{{ e.title or "" }}{% if e.description %}<ul>{% for d in e.description %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}</td>
+        <td>{{ e.title or "" }}{% if e.kind == "volunteering" %} <span class="muted">(volunteering)</span>{% endif %}{% if e.description %}<ul>{% for d in e.description %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}</td>
         <td>{{ e.company or "" }}</td>
         <td>{{ e.start or "?" }} – {{ e.end or "?" }}</td>
         <td class="num">{{ e.months if e.months is not none else "" }}</td>

@@ -23,3 +23,6 @@ results.json
 .DS_Store
 Thumbs.db
 ~$*.docx
+
+# Real CVs used for manual testing: personal data, never commit
+real_cvs/

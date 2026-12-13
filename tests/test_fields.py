@@ -125,9 +125,15 @@ def test_links_are_classified():
     assert links.other == ["github.com/orgs/acme", "twitter.com/jane_doe/"]
 
 
-def test_github_repository_link_is_not_the_profile():
-    links = F.extract_links("https://github.com/janedoe/my-repo")
-    assert links.github is None and links.other == ["https://github.com/janedoe/my-repo"]
+def test_github_profile_is_derived_from_repository_links():
+    links = F.extract_links("https://github.com/janedoe/my-repo https://github.com/janedoe/blog")
+    assert links.github == "github.com/janedoe"
+    assert links.other == ["https://github.com/janedoe/my-repo", "https://github.com/janedoe/blog"]
+
+
+def test_repositories_of_several_owners_give_no_profile():
+    links = F.extract_links("https://github.com/janedoe/my-repo https://github.com/acme/tool")
+    assert links.github is None
 
 
 def test_date_of_birth_iso():

@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:  # allow `python web/app.py`
     sys.path.insert(0, str(ROOT))
 
 from cv_parser import formatters as fmt  # noqa: E402
-from cv_parser.anonymizer import anonymize_result, anonymize_text  # noqa: E402
+from cv_parser.anonymizer import anonymize_result, anonymize_text, link_values  # noqa: E402
 from cv_parser.matcher import match_job  # noqa: E402
 from cv_parser.extractors import EXTENSION_FORMATS, ExtractionError, extract  # noqa: E402
 from cv_parser.normalizer import normalize  # noqa: E402
@@ -70,7 +70,7 @@ def create_app() -> Flask:
         text = normalize(doc.text)
         if anonymize:
             data = anonymize_result(data)
-            text = anonymize_text(text, result.name)
+            text = anonymize_text(text, result.name, link_values(result.links))
             original = data["source"]
         spans = fmt.find_highlights(text)
         used = sorted({name for _, _, name in spans}, key=list(HIGHLIGHT_COLOURS).index)

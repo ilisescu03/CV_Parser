@@ -139,6 +139,24 @@ website links, date of birth, address, postal code and city, driving licence, su
 (title, company, period, months, description), education (institution, degree and level, field of study,
 period, GPA), skills, languages with levels, certifications, total years of experience (overlapping jobs
 counted once), the years stated in the text, and the completeness score with missing fields and issues.
+Volunteering is listed with the experience (marked as volunteering) but not counted in the years of work.
+
+### Layouts tested on real CVs
+
+Besides the generated samples, the parser was checked on real CVs (kept out of the repository):
+
+- **Two-column templates with a sidebar** (contact details on the left, content on the right): the PDF
+  reader finds the empty strip between the columns and reads the sidebar first, then the main column,
+  instead of mixing both on each line. Lines that run across the page stay whole.
+- **Europass CVs**: the repeated page footer (`© European Union ... Page 2 / 3`) is removed; labels such
+  as `PERSONAL SKILLS`, `Mother tongue(s) Greek, English`, `Driving licence ▪ B` and the language
+  self-assessment grid (`English` / `Listening B2` / `Reading B2` ...) are understood; the EQF level
+  (`EQF level 6`) gives the degree level when no degree is written.
+- **Entries with the place after the dates** (`02/10/2023 – CURRENT Bacau`) and the title or school on
+  the next line; school names split over two lines (`... University Of` / `Bacau - Faculty of ...`).
+- Icon-font glyphs (phone / envelope / pin icons) are dropped, `(+40) 0745...` becomes `+40745...`, a
+  skills block grouped by level (`PROFICIENT` / `Unity C# Git GitHub`) gives the separate skills, and
+  the personal website is the one written in the contact block, not a project link.
 
 ## Try the regular expressions
 
@@ -180,3 +198,7 @@ All patterns live in [`cv_parser/patterns.py`](cv_parser/patterns.py), each comm
 - `2010-11` is read as November 2010 (ISO year-month), not as the range 2010–2011.
 - A year-only period counts from January of the first year to December of the last (`2019 - 2021` = 36 months).
 - A capitalised two-word line that is not in the stop-word list (`Spring Boot`) can look like a name; the parser therefore looks for the name only near the top of the CV.
+- PDF glitches inside words (`P ress Officer`, a space the PDF puts between letters) are kept as they are.
+- A skills line with no separators keeps only the skills from the dictionary
+  (`Teamworking Fast Learner Team Player` gives `Teamworking`).
+- Postal codes are recognised in the Romanian 6-digit form only (`116 33` in a Greek address is not).

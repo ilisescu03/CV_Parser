@@ -52,21 +52,25 @@ def parse_text(
     # Contact details can be anywhere (header, a "Contact" section, the footer...).
     result.emails = F.extract_emails(text, links)
     result.phones = F.extract_phones(text, links)
-    result.links = F.extract_links(text, links)
+    contact_text = "\n".join(sections[k].text for k in (HEADER_KEY, "contact") if k in sections)
+    result.links = F.extract_links(text, links, contact_text)
     result.date_of_birth = F.extract_date_of_birth(text)
     result.address, result.postal_code, result.city = F.extract_address(text)
     result.driving_license = F.extract_driving_license(text)
     result.name = F.extract_name(sections[HEADER_KEY].text if HEADER_KEY in sections else "", text, result.emails)
 
     result.summary = F.extract_summary(lines("summary"))
-    result.experience = F.extract_experience(lines("experience"), today)
+    result.experience = (F.extract_experience(lines("experience"), today)
+                         + F.extract_experience(lines("volunteering"), today, kind="volunteering"))
     result.education = F.extract_education(lines("education"))
     result.skills = F.extract_skills(lines("skills"), text)
     result.languages = F.extract_languages(section_or_all("languages"))
     result.certifications = F.extract_list(lines("certifications"))
 
-    months = F.total_experience_months([e.period for e in result.experience], today)
-    result.total_experience_years = round(months / 12, 1) if result.experience else None
+    # Volunteering is listed with the jobs but not counted as years of work experience.
+    work = [e for e in result.experience if e.kind == "work"]
+    months = F.total_experience_months([e.period for e in work], today)
+    result.total_experience_years = round(months / 12, 1) if work else None
     result.stated_experience_years = F.extract_stated_experience(text)
 
     result.sections = {key: section.text for key, section in sections.items()}

@@ -62,10 +62,11 @@ class Experience:
     period: Period
     months: int | None = None
     description: list[str] = field(default_factory=list)
+    kind: str = "work"               # "work" or "volunteering"
 
     def to_dict(self) -> dict:
         return {"title": self.title, "company": self.company, **self.period.to_dict(),
-                "months": self.months, "description": self.description}
+                "months": self.months, "kind": self.kind, "description": self.description}
 
 
 @dataclass

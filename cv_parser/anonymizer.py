@@ -19,10 +19,12 @@ PLACEHOLDERS = {
 
 
 def name_regex(name: str | None) -> re.Pattern | None:
-    """Two or more parts of `name` next to each other, in any order and case.
+    """Two or more parts of `name` next to each other, in any order and case, or one
+    part written as a citation with an initial.
 
-    "Ana-Maria Popescu" matches "Ana-Maria Popescu", "POPESCU Ana-Maria" and "Popescu Ana",
-    but a single part on its own ("Liceul Mihai Eminescu" for a candidate called Mihai) is left alone.
+    "Ana-Maria Popescu" matches "Ana-Maria Popescu", "POPESCU Ana-Maria", "Popescu Ana",
+    "Popescu A." and "Popescu, A.", but a single part on its own ("Liceul Mihai Eminescu"
+    for a candidate called Mihai) is left alone.
     """
     if not name:
         return None
@@ -30,10 +32,41 @@ def name_regex(name: str | None) -> re.Pattern | None:
     if not parts:
         return None
     alt = "|".join(re.escape(p) for p in parts)
-    return re.compile(rf"(?<![\w])(?:{alt})(?:[ -]+(?:{alt}|[{P.UPPER}]\.))*[ -]+(?:{alt})(?![\w])", re.I)
+    long_alt = "|".join(re.escape(p) for p in parts if len(p) >= 3) or alt
+    initial = rf"(?-i:[{P.UPPER}])\."
+    return re.compile(rf"""(?<![\w])(?:
+        (?:{alt})(?:[ -]+(?:{alt}|{initial}))*[ -]+(?:{alt})       # Ana-Maria Popescu · POPESCU Ana
+      | (?:{long_alt}),?[ ]+{initial}(?:[ ]?{initial})*         # Popescu A. · Popescu, A.M.
+      | {initial}(?:[ ]?{initial})*[ ]+(?:{long_alt})           # A. Popescu
+    )(?![\w])""", re.I | re.X)
 
 
-def find_personal_data(text: str, name: str | None) -> list[tuple[int, int, str]]:
+# Any http(s) address, even glued to the word before it ("Linkshttps://...").
+_SCHEME_URL = re.compile(r"https?://[^\s<>\"']+", re.I)
+
+
+def link_regex(links: list[str]) -> re.Pattern | None:
+    """The links the parser found, as written in the text with or without "https://"
+    and "www." ("janedoe.dev" in a contact block is a personal link too)."""
+    keys = {re.sub(r"^(?:https?://)?(?:www\.)?", "", u.strip(), flags=re.I).rstrip("/") for u in links}
+    keys = sorted((k for k in keys if "." in k), key=len, reverse=True)
+    if not keys:
+        return None
+    alt = "|".join(re.escape(k) for k in keys)
+    return re.compile(rf"(?<![\w.-])(?:https?://)?(?:www\.)?(?:{alt})/?(?![\w-])", re.I)
+
+
+def link_values(links) -> list[str]:
+    """Every URL of a Links object or its dict form."""
+    if links is None:
+        return []
+    if not isinstance(links, dict):
+        links = links.to_dict() if hasattr(links, "to_dict") else vars(links)
+    values = [links.get(k) for k in ("linkedin", "github", "website")] + list(links.get("other") or [])
+    return [v for v in values if v and v != "[LINK]"]
+
+
+def find_personal_data(text: str, name: str | None, links: list[str] = ()) -> list[tuple[int, int, str]]:
     """Non-overlapping (start, end, kind) spans of personal data, sorted by position."""
     spans: list[tuple[int, int, str]] = []
 
@@ -44,6 +77,11 @@ def find_personal_data(text: str, name: str | None) -> list[tuple[int, int, str]
     for kind in ("EMAIL", "EMAIL_OBFUSCATED", "URL", "PHONE"):
         for m in P.PATTERNS[kind].regex.finditer(text):
             add(*m.span(), kind)
+    for m in _SCHEME_URL.finditer(text):
+        add(*m.span(), "URL")
+    if (regex := link_regex(list(links))) is not None:
+        for m in regex.finditer(text):
+            add(*m.span(), "URL")
     for m in P.DOB.finditer(text):
         add(*m.span("date"), "DOB")                      # keep the label, hide the date
     for m in P.ADDRESS.finditer(text):
@@ -56,9 +94,9 @@ def find_personal_data(text: str, name: str | None) -> list[tuple[int, int, str]
     return sorted(spans)
 
 
-def anonymize_text(text: str, name: str | None) -> str:
+def anonymize_text(text: str, name: str | None, links: list[str] = ()) -> str:
     out, pos = [], 0
-    for start, end, kind in find_personal_data(text, name):
+    for start, end, kind in find_personal_data(text, name, links):
         out.append(text[pos:start])
         out.append(PLACEHOLDERS[kind])
         pos = end
@@ -70,6 +108,7 @@ def anonymize_result(data: dict) -> dict:
     """Return a copy of a CVResult dict with personal fields replaced."""
     data = copy.deepcopy(data)
     name = data.get("name")
+    links_found = link_values(data.get("links"))
 
     def mask(key: str, placeholder: str) -> None:
         value = data.get(key)
@@ -96,9 +135,9 @@ def anonymize_result(data: dict) -> dict:
 
     # Free text can repeat personal data ("Contact John Carter at ...").
     if data.get("summary"):
-        data["summary"] = anonymize_text(data["summary"], name)
+        data["summary"] = anonymize_text(data["summary"], name, links_found)
     for job in data.get("experience", []):
-        job["description"] = [anonymize_text(line, name) for line in job.get("description", [])]
+        job["description"] = [anonymize_text(line, name, links_found) for line in job.get("description", [])]
     if isinstance(data.get("sections"), dict):
-        data["sections"] = {k: anonymize_text(v, name) for k, v in data["sections"].items()}
+        data["sections"] = {k: anonymize_text(v, name, links_found) for k, v in data["sections"].items()}
     return data

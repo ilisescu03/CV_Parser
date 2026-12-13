@@ -87,3 +87,32 @@ Scrum
 Agile
 UML
 LaTeX
+GitHub
+GitLab
+Aseprite
+=Vite
+CSS3
+HTML5
+=Stripe
+Blender
+AutoCAD
+Microsoft Office
+MS Office
+=Word
+PowerPoint
+Photoshop
+Illustrator
+Unreal Engine
+Godot
+Netlify
+Vercel
+Three.js
+SolidWorks
+Teamwork
+Teamworking
+Problem Solving
+Public Speaking
+Negotiation
+Leadership
+Time Management
+Digital Marketing

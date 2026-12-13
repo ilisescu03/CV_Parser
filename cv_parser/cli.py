@@ -9,7 +9,7 @@ from pathlib import Path
 from cv_parser import __version__
 from cv_parser import formatters as fmt
 from cv_parser.extractors import SUPPORTED_FORMATS, EXTENSION_FORMATS, ExtractionError, extract
-from cv_parser.anonymizer import anonymize_result, anonymize_text
+from cv_parser.anonymizer import anonymize_result, anonymize_text, link_values
 from cv_parser.matcher import match_job
 from cv_parser.models import CVResult
 from cv_parser.normalizer import normalize
@@ -107,7 +107,8 @@ def _cmd_parse(args: argparse.Namespace) -> int:
 
     if args.highlight:
         text = normalize(doc.text)
-        fmt.print_highlighted(anonymize_text(text, result.name) if args.anonymize else text)
+        fmt.print_highlighted(anonymize_text(text, result.name, link_values(result.links))
+                              if args.anonymize else text)
     if out_format == "json":
         _emit(fmt.to_json(data), args.output)
     elif out_format == "csv":
@@ -211,9 +212,12 @@ def _cmd_extract(args: argparse.Namespace) -> int:
         return _error(exc)
 
     text = doc.text if args.raw else normalize(doc.text)
+    shown_name = doc.path.name
     if args.anonymize:
-        text = anonymize_text(normalize(doc.text), parse_document(doc).name)
-    print(f"# {doc.path.name}  [{doc.format.upper()}, {len(text)} characters"
+        parsed = parse_document(doc)
+        text = anonymize_text(normalize(doc.text), parsed.name, link_values(parsed.links) + doc.links)
+        shown_name = "[FILE]" + doc.path.suffix                  # file names often hold the name
+    print(f"# {shown_name}  [{doc.format.upper()}, {len(text)} characters"
           f"{', raw' if args.raw else ''}]")
     for warning in doc.warnings:
         print(f"# WARNING: {warning}")

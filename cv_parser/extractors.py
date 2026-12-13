@@ -9,6 +9,7 @@ the extension), pulls out the text in reading order, collects hyperlinks
 from __future__ import annotations
 
 import logging
+import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -161,9 +162,197 @@ def _read_pdf_pdfplumber(path: Path) -> tuple[str, list[str]]:
     pages, links = [], []
     with pdfplumber.open(path) as pdf:
         for page in pdf.pages:
-            pages.append(page.extract_text() or "")
+            pages.append(_page_text(page))
             links.extend(h.get("uri") for h in page.hyperlinks if h.get("uri"))
-    return "\n\n".join(pages), links
+    return "\n\n".join(remove_repeated_margins(pages)), links
+
+
+# ---- two-column (sidebar) layouts
+
+LINE_TOLERANCE = 1.5        # points: words whose baselines differ less are on the same line
+MIN_GUTTER_WIDTH = 8        # points of empty space between the two columns
+SIDEBAR_MAX_ALIGNED = 0.4   # label layouts (Europass) align >50% of left lines with the right column
+
+
+def _page_text(page) -> str:
+    """Text of one page, reading a sidebar layout column by column instead of line by line."""
+    words = page.extract_words()
+    gutter = find_sidebar_gutter(words, page.width)
+    if gutter is None:
+        return page.extract_text() or ""
+    return columns_text(words, gutter)
+
+
+def _group_lines(words: list[dict]) -> list[list[dict]]:
+    lines: list[list[dict]] = []
+    for w in sorted(words, key=lambda w: (w["bottom"], w["x0"])):
+        if lines and abs(lines[-1][0]["bottom"] - w["bottom"]) <= LINE_TOLERANCE:
+            lines[-1].append(w)
+        else:
+            lines.append([w])
+    return [sorted(line, key=lambda w: w["x0"]) for line in lines]
+
+
+def find_sidebar_gutter(words: list[dict], width: float) -> float | None:
+    """x of the gap between a sidebar and the main column, or None for other layouts.
+
+    A sidebar layout has (1) a vertical strip, at least MIN_GUTTER_WIDTH wide, that
+    (almost) no word crosses, with text on both sides, and (2) left-hand lines that are
+    NOT on the same baselines as the right-hand ones: the two columns flow independently.
+    A "label | content" layout such as the classic Europass CV passes (1) but not (2),
+    and there reading line by line is the right thing to do.
+    """
+    if len(words) < 20:
+        return None
+    max_crossing = max(1, len(words) // 100)
+
+    def crossing(x: float) -> int:
+        return sum(1 for w in words if w["x0"] - 1 < x < w["x1"] + 1)
+
+    # Widest vertical strip that at most `max_crossing` words cross.
+    runs: list[tuple[float, float]] = []
+    run_start = None
+    x = width * 0.15
+    while x <= width * 0.7:
+        if crossing(x) <= max_crossing:
+            run_start = x if run_start is None else run_start
+        elif run_start is not None:
+            runs.append((run_start, x))
+            run_start = None
+        x += 1
+    if run_start is not None:
+        runs.append((run_start, x))
+    # Try the empty strips from the widest down: the widest can be the margin right of a
+    # main column with short lines, which has no text on its far side.
+    for start, end in sorted(runs, key=lambda r: r[1] - r[0], reverse=True):
+        if end - start < MIN_GUTTER_WIDTH:
+            break
+        gutter = _column_gap(words, start, end, crossing)
+        if gutter is not None:
+            return gutter
+    return None
+
+
+def _column_gap(words: list[dict], start: float, end: float, crossing) -> float | None:
+    """The x inside the strip [start, end] that splits the page into a sidebar and a main
+    column, or None when the strip does not do that."""
+    # Inside the strip, the x crossed by the fewest words (ties: nearest the middle).
+    middle = (start + end) / 2
+    gutter = min((crossing(x), abs(x - middle), x) for x in _frange(start, end, 1))[2]
+    left = [w for w in words if w["x1"] <= gutter]
+    right = [w for w in words if w["x0"] >= gutter]
+    if min(len(left), len(right)) < max(15, 0.05 * len(words)):   # sidebars are sparse
+        return None
+    left_lines = [line[0]["bottom"] for line in _group_lines(left)]
+    right_lines = [line[0]["bottom"] for line in _group_lines(right)]
+    if len(left_lines) < 4:
+        return None
+    aligned = sum(1 for b in left_lines if any(abs(b - r) <= LINE_TOLERANCE for r in right_lines))
+    return gutter if aligned / len(left_lines) < SIDEBAR_MAX_ALIGNED else None
+
+
+def columns_text(words: list[dict], gutter: float) -> str:
+    """Read lines top to bottom; runs of lines that don't cross the gutter are read
+    left column first, then right column. Lines crossing the gutter are full-width."""
+    out: list[str] = []
+    left: list[str] = []
+    right: list[str] = []
+
+    def flush() -> None:
+        out.extend(left)
+        out.extend(right)
+        left.clear()
+        right.clear()
+
+    for line in _group_lines(words):
+        if _is_full_width(line, gutter):
+            flush()
+            out.append(" ".join(w["text"] for w in line))
+            continue
+        # Each word goes to the column its centre is in.
+        lpart = [w["text"] for w in line if (w["x0"] + w["x1"]) / 2 < gutter]
+        rpart = [w["text"] for w in line if (w["x0"] + w["x1"]) / 2 >= gutter]
+        if lpart:
+            left.append(" ".join(lpart))
+        if rpart:
+            right.append(" ".join(rpart))
+    flush()
+    return "\n".join(out)
+
+
+def _is_full_width(line: list[dict], gutter: float) -> bool:
+    """A line belongs to both columns when a word spans the gutter well into both sides,
+    or when the text runs across it without the column gap (a full-width paragraph)."""
+    if any(w["x0"] < gutter - 10 and w["x1"] > gutter + 10 for w in line):
+        return True
+    left = [w for w in line if (w["x0"] + w["x1"]) / 2 < gutter]
+    right = [w for w in line if (w["x0"] + w["x1"]) / 2 >= gutter]
+    if not left or not right:
+        return False
+    # Text running across: the gap at the gutter is no wider than the line's own word spacing.
+    gap = right[0]["x0"] - left[-1]["x1"]
+    spacing = sorted(b["x0"] - a["x1"] for a, b in zip(line, line[1:]) if a is not left[-1])
+    usual = spacing[len(spacing) // 2] if spacing else 3
+    return gap <= max(4, 1.5 * usual)
+
+
+def _frange(start: float, end: float, step: float):
+    while start <= end:
+        yield start
+        start += step
+
+
+# ---- repeated page headers / footers
+
+_DIGITS = re.compile(r"\d+")
+MARGIN_LINES = 3
+
+
+def remove_repeated_margins(pages: list[str]) -> list[str]:
+    """Drop page headers/footers repeated on most pages ("© Europass ... Page 2 / 3").
+
+    A line counts as repeated when, with its numbers ignored, it is among the first or
+    last MARGIN_LINES lines of at least half the pages (and of 2 or more). Footers are
+    removed everywhere; a repeated header is kept on the first page, where it may hold
+    the name.
+    """
+    if len(pages) < 2:
+        return pages
+
+    def key(line: str) -> str:
+        return _DIGITS.sub("#", line.strip().lower())
+
+    def margins(text: str) -> tuple[list[str], list[str]]:
+        lines = [line for line in text.split("\n") if line.strip()]
+        return lines[:MARGIN_LINES], lines[-MARGIN_LINES:]
+
+    head_count: dict[str, int] = {}
+    foot_count: dict[str, int] = {}
+    for text in pages:
+        head, foot = margins(text)
+        for k in {key(line) for line in head}:
+            head_count[k] = head_count.get(k, 0) + 1
+        for k in {key(line) for line in foot}:
+            foot_count[k] = foot_count.get(k, 0) + 1
+    needed = max(2, (len(pages) + 1) // 2)
+    headers = {k for k, n in head_count.items() if n >= needed}
+    footers = {k for k, n in foot_count.items() if n >= needed}
+    if not headers and not footers:
+        return pages
+
+    cleaned = []
+    for i, text in enumerate(pages):
+        head, foot = margins(text)
+        drop_head = {key(line) for line in head} & headers if i > 0 else set()
+        drop_foot = {key(line) for line in foot} & footers
+        kept = []
+        for line in text.split("\n"):
+            k = key(line)
+            if line.strip() and (k in drop_foot or k in drop_head):
+                continue
+            kept.append(line)
+        cleaned.append("\n".join(kept))
+    return cleaned
 
 
 def _read_pdf_pypdf(path: Path) -> str:

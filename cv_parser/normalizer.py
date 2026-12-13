@@ -62,6 +62,9 @@ _HYPHENATED_WORD = re.compile(rf"([{_LOWER}])-\n[ ]*([{_LOWER}])")
 _HYPHENATED_NUMBER = re.compile(r"(\d)-\n[ ]*(\d)")
 # Soft hyphen (U+00AD) marks an optional break: remove it, and join the line if it ends one.
 _SOFT_HYPHEN_BREAK = re.compile("­\n[ ]*")
+# Icon-font glyphs (U+E000–U+F8FF: the phone / envelope / pin icons of CV templates)
+# and trademark signs ("Microsoft Office™") carry no text.
+_ICONS_AND_MARKS = re.compile("[\ue000-\uf8ff™®]")
 _MULTI_SPACE = re.compile(r" {2,}")
 _MANY_BLANK_LINES = re.compile(r"\n{3,}")
 
@@ -80,6 +83,7 @@ def normalize(text: str) -> str:
 
     text = _SOFT_HYPHEN_BREAK.sub("", text).replace("­", "")
     text = text.translate(_TRANSLATION)
+    text = _ICONS_AND_MARKS.sub(" ", text)
 
     # Per-line whitespace clean-up before joining hyphenated words.
     lines = [_MULTI_SPACE.sub(" ", line).strip() for line in text.split("\n")]
