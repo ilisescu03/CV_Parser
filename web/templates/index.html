@@ -5,117 +5,391 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CV Parser{% if result %} – {{ result.name or filename }}{% endif %}</title>
   <style>
-    :root { --fg:#1f2933; --muted:#616e7c; --line:#e4e7eb; --bg:#f5f7fa; --card:#fff; --accent:#2563eb; }
-    * { box-sizing: border-box; }
-    body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
-    header { background:#1e293b; color:#fff; padding:14px 24px; display:flex; align-items:baseline; gap:12px; }
-    header h1 { margin:0; font-size:20px; }
-    header span { color:#94a3b8; font-size:13px; }
-    main { max-width:1100px; margin:0 auto; padding:24px; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:18px; }
-    .card h2 { margin:0 0 12px; font-size:16px; }
-    form.upload { display:grid; gap:12px; }
-    form.upload .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
-    textarea { width:100%; min-height:70px; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; resize:vertical; }
-    .score { display:inline-block; min-width:52px; text-align:center; border-radius:999px; padding:2px 10px; font-weight:700; color:#fff; }
-    .good { background:#16a34a; } .ok { background:#d97706; } .bad { background:#dc2626; }
-    .issues li { color:#86198f; }
-    button, .button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 16px; font:inherit; cursor:pointer; text-decoration:none; }
-    button.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
-    .hint { color:var(--muted); font-size:13px; }
-    .error { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
-    .warning { background:#fffbeb; border-color:#fde68a; color:#92400e; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; }
-    .grid .card { margin-bottom:0; }
-    dl { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; margin:0; }
-    dt { color:var(--muted); }
-    dd { margin:0; overflow-wrap:anywhere; }
-    table { width:100%; border-collapse:collapse; }
-    th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-    th { color:var(--muted); font-weight:600; font-size:13px; }
-    td.num { text-align:right; font-variant-numeric:tabular-nums; }
-    td ul { margin:4px 0 0; padding-left:18px; color:var(--muted); font-size:13px; }
-    .chips { display:flex; flex-wrap:wrap; gap:6px; }
-    .chip { background:#eef2ff; color:#3730a3; border-radius:999px; padding:2px 10px; font-size:13px; }
-    .name { font-size:24px; font-weight:700; margin:0; }
+    :root {
+      --fg:#16181d; --text:#3b414d; --muted:#5b6270; --line:#e3e6eb; --soft:#f0f1f4;
+      --bg:#f6f7f9; --card:#fff; --accent:#2f5beb; --accent-dark:#1e3fb0; --accent-soft:#eef2fd;
+      --good:#15803d;
+      --heading: "Space Grotesk", "Segoe UI Semibold", system-ui, sans-serif;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font:15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+    a { color:var(--accent); } a:hover { color:var(--accent-dark); }
+    button { font:inherit; cursor:pointer; }
+    h1, h2 { font-family:var(--heading); }
+    :focus-visible { outline:3px solid #93b0f5; outline-offset:2px; }
+
+    /* header */
+    .topbar { background:#fff; border-bottom:1px solid var(--line); }
+    .wrap { max-width:1120px; margin:0 auto; padding:0 24px; }
+    .topbar .wrap { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding-top:14px; padding-bottom:14px; }
+    .brand { display:flex; align-items:center; gap:10px; color:var(--fg); text-decoration:none; font-family:var(--heading); font-weight:700; font-size:19px; }
+    .brand:hover { color:var(--fg); }
+    .logo { width:34px; height:34px; border-radius:9px; background:var(--accent); display:flex; align-items:center; justify-content:center; }
+    .top-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+
+    /* buttons */
+    .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; min-height:44px; border-radius:10px; border:1px solid var(--accent);
+           background:var(--accent); color:#fff; font-weight:600; font-size:14px; text-decoration:none; }
+    .btn:hover { background:var(--accent-dark); color:#fff; }
+    .btn.big { padding:14px 26px; font-size:16px; }
+    .btn.ghost { background:#fff; color:#2a2f3a; border-color:#d5dae2; }
+    .btn.ghost:hover { background:var(--soft); color:#2a2f3a; }
+    .btn[disabled] { opacity:.6; cursor:progress; }
+
+    main.wrap { padding-top:28px; padding-bottom:64px; display:flex; flex-direction:column; gap:20px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px; }
+    .card h2 { margin:0 0 14px; font-size:19px; }
+    .row { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+    .row[hidden] { display:none; }
+    .col-main { flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:20px; }
+    .col-side { flex:1 1 300px; min-width:0; display:flex; flex-direction:column; gap:20px; }
     .muted { color:var(--muted); }
-    .legend { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
-    .legend span { padding:1px 8px; border-radius:4px; font-size:12px; cursor:help; }
-    .cvtext { white-space:pre-wrap; font:13px/1.6 ui-monospace, Consolas, monospace; background:#fafbfc; border:1px solid var(--line); border-radius:6px; padding:12px; max-height:520px; overflow:auto; }
+    .small { font-size:13px; }
+
+    /* upload page */
+    .intro h1 { margin:12px 0 8px; font-size:40px; line-height:1.1; letter-spacing:-.5px; }
+    .intro p { margin:0; font-size:17px; color:#4a5160; max-width:680px; }
+    .upload { display:flex; flex-direction:column; gap:20px; }
+    .drop { position:relative; display:flex; flex-direction:column; align-items:center; gap:12px; padding:44px 24px; border:2px dashed #b9c6ee;
+            border-radius:12px; background:#f7f9fe; text-align:center; cursor:pointer; transition:background .15s, border-color .15s; }
+    .drop:hover, .drop.over { background:#eaf0fe; border-color:var(--accent); }
+    .drop.chosen { border-style:solid; border-color:var(--good); background:#f0faf3; }
+    .drop:focus-within { outline:3px solid #93b0f5; outline-offset:2px; }
+    .drop input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .drop .icon { width:56px; height:56px; border-radius:50%; background:#e4ebfc; display:flex; align-items:center; justify-content:center; }
+    .drop strong { font-size:18px; overflow-wrap:anywhere; }
+    .drop .browse { color:var(--accent); text-decoration:underline; }
+    .samples { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .pill { padding:8px 12px; min-height:36px; border:1px solid #d5dae2; border-radius:999px; background:#fff; font-size:13px; color:#2a2f3a; }
+    .pill:hover { border-color:var(--accent); color:var(--accent-dark); }
+    .options { border-top:1px solid #eceef2; padding-top:18px; display:flex; flex-direction:column; gap:14px; }
+    .label-caps { font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
+    .switches { display:flex; gap:12px; flex-wrap:wrap; }
+    .switch { position:relative; flex:1 1 240px; display:flex; gap:12px; align-items:flex-start; padding:14px; border-radius:12px; border:1px solid #d5dae2; background:#fff; cursor:pointer; }
+    .switch input { position:absolute; opacity:0; width:1px; height:1px; }
+    .track { width:40px; height:22px; flex:none; border-radius:999px; background:#c3c8d1; position:relative; margin-top:2px; transition:background .15s; }
+    .track::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left .15s; }
+    .switch:has(input:checked) { border:2px solid var(--accent); background:#f5f8ff; padding:13px; }
+    .switch input:checked + .track { background:var(--accent); }
+    .switch input:checked + .track::after { left:21px; }
+    .switch input:focus-visible + .track { outline:3px solid #93b0f5; outline-offset:2px; }
+    .switch b { display:block; font-size:15px; }
+    .switch .desc { font-size:13px; color:var(--muted); line-height:1.45; }
+    .job-box { display:none; flex-direction:column; gap:6px; }
+    .job-box.open { display:flex; }
+    .job-box .head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    .linkbtn { border:0; background:none; color:var(--accent); padding:6px 0; font-size:13px; text-decoration:underline; }
+    textarea { width:100%; font:14px/1.5 Inter, system-ui, sans-serif; padding:12px; border:1px solid #d5dae2; border-radius:10px; resize:vertical; min-height:120px; }
+    .submit-row { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+    .privacy { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); }
+    .steps { display:flex; flex-direction:column; gap:16px; }
+    .step { display:flex; gap:12px; align-items:flex-start; }
+    .step .n { width:28px; height:28px; flex:none; border-radius:8px; background:var(--accent-soft); color:var(--accent-dark); font-weight:700; font-size:13px; display:flex; align-items:center; justify-content:center; }
+    .step b { display:block; font-size:14px; }
+    .step .desc { font-size:13px; color:var(--muted); }
+
+    /* messages */
+    .note { display:flex; gap:12px; align-items:flex-start; padding:14px 16px; border-radius:12px; font-size:14px; line-height:1.5; }
+    .note svg { flex:none; margin-top:2px; }
+    .note.warn { background:#fff7ec; border:1px solid #f5d9ae; color:#6b4310; }
+    .note.error { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
+    .note ul { margin:4px 0 0; padding-left:18px; }
+
+    /* results summary */
+    .summary { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+    .avatar { width:64px; height:64px; border-radius:50%; background:var(--accent-soft); color:var(--accent-dark); font-family:var(--heading); font-weight:700; font-size:24px; display:flex; align-items:center; justify-content:center; flex:none; }
+    .who { flex:1 1 320px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+    .who h1 { margin:0; font-size:30px; line-height:1.15; overflow-wrap:anywhere; }
+    .who p { margin:0; color:#4a5160; }
+    .tags { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+    .tag { padding:4px 10px; border-radius:999px; background:var(--soft); font-size:12px; color:var(--text); }
+    .dials { display:flex; gap:14px; flex-wrap:wrap; }
+    .dial { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--line); border-radius:12px; }
+    .dial b { display:block; font-size:22px; line-height:1.2; }
+    .dial span { font-size:12px; color:var(--muted); }
+
+    /* tabs */
+    .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+    .tab { padding:12px 16px; border:0; border-bottom:3px solid transparent; margin-bottom:-1px; background:transparent; font-size:15px; font-weight:600; color:var(--muted); }
+    .tab[aria-selected="true"] { color:var(--fg); border-bottom-color:var(--accent); }
+    .tab .count { font-weight:500; color:var(--muted); }
+    [role="tabpanel"][hidden] { display:none; }
+
+    /* overview */
+    .timeline { display:flex; flex-direction:column; }
+    .job { display:flex; gap:16px; padding-bottom:18px; }
+    .job:last-child { padding-bottom:0; }
+    .rail { display:flex; flex-direction:column; align-items:center; flex:none; width:14px; }
+    .dot { width:12px; height:12px; border-radius:50%; background:#9aa3b2; margin-top:5px; }
+    .job:first-child .dot { background:var(--accent); }
+    .dot.vol, .job:first-child .dot.vol { background:#fff; border:2px solid #9aa3b2; }
+    .rail .line { flex:1; width:2px; background:var(--line); margin-top:4px; }
+    .job:last-child .rail .line { display:none; }
+    .job-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+    .spread { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .job-title { font-weight:600; font-size:16px; }
+    .job-body ul { margin:4px 0 0; padding-left:18px; font-size:13px; color:var(--muted); line-height:1.5; }
+    .badge { display:inline-block; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); font-size:12px; font-weight:500; margin-left:6px; vertical-align:2px; }
+    .school { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:14px; border-radius:10px; background:#f8f9fb; }
+    .school + .school { margin-top:12px; }
+    .school .left { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .school .right { display:flex; flex-direction:column; gap:3px; align-items:flex-end; }
+    .sub { font-size:13px; color:var(--text); }
+    .grade { font-size:13px; font-weight:600; color:var(--good); }
+    .contact-row { display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--soft); }
+    .contact-row:last-child { border-bottom:0; }
+    .contact-row > div { flex:1; min-width:0; display:flex; flex-direction:column; }
+    .contact-row .k { font-size:12px; color:var(--muted); }
+    .contact-row .v { font-size:14px; overflow-wrap:anywhere; }
+    .copy { width:44px; height:44px; flex:none; border:0; border-radius:8px; background:transparent; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+    .copy:hover { background:var(--soft); color:var(--fg); }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip { padding:5px 10px; border-radius:8px; background:var(--accent-soft); color:var(--accent-dark); font-size:13px; }
+    .chip.yes { border-radius:999px; background:#e7f4ec; color:#14532d; font-weight:500; }
+    .chip.no { border-radius:999px; background:#fdecec; color:#8a1c1c; font-weight:500; border:1px dashed #e5a3a3; }
+    .lang { display:flex; flex-direction:column; gap:5px; }
+    .lang + .lang { margin-top:10px; }
+    .bar { height:6px; border-radius:999px; background:#e6e9ee; }
+    .bar div { height:6px; border-radius:999px; background:var(--accent); }
+    .criteria { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; margin:12px 0 0; }
+    .criteria dt { color:var(--muted); }
+    .criteria dd { margin:0; }
+
+    /* highlighted text and JSON */
+    .legend { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
+    .legend button { padding:6px 10px; min-height:32px; border-radius:6px; border:1px solid #d5dae2; font-size:12px; font-weight:600; color:var(--fg); }
+    .legend button[aria-pressed="true"] { outline:2px solid var(--fg); }
+    .cvtext { white-space:pre-wrap; font:13px/1.8 "JetBrains Mono", Consolas, ui-monospace, monospace; background:#fafbfc; border:1px solid var(--line);
+              border-radius:10px; padding:18px; max-height:640px; overflow:auto; color:#2a2f3a; overflow-wrap:anywhere; }
     mark { border-radius:3px; padding:0 1px; color:inherit; }
-    pre.json { font:12px/1.5 ui-monospace, Consolas, monospace; background:#0f172a; color:#e2e8f0; padding:12px; border-radius:6px; overflow:auto; max-height:420px; }
-    details summary { cursor:pointer; font-weight:600; }
-    .actions { display:flex; gap:8px; margin-top:12px; }
+    .cvtext.filtered mark { background:transparent !important; }
+    .cvtext.filtered mark.show { background:var(--mark) !important; }
+    pre.json { margin:14px 0 0; font:12.5px/1.6 "JetBrains Mono", Consolas, ui-monospace, monospace; background:#111827; color:#e5e7eb; padding:18px; border-radius:10px; overflow:auto; max-height:560px; }
+    .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#16181d; color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+    .toast.show { opacity:1; }
+
+    @media (max-width:600px) {
+      .intro h1 { font-size:30px; }
+      .who h1 { font-size:24px; }
+      .card { padding:16px; }
+      .school .right { align-items:flex-start; }
+    }
   </style>
 </head>
 <body>
-<header>
-  <h1>CV Parser</h1>
-  <span>regex-based extraction from PDF, DOCX, HTML and TXT CVs</span>
+{% set icon_doc %}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>{% endset %}
+{% set icon_copy %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>{% endset %}
+{% set icon_warn %}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>{% endset %}
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="logo">{{ icon_doc }}</span>CV Parser</a>
+    {% if result %}
+    <div class="top-actions">
+      <a class="btn ghost" href="/">Parse another CV</a>
+      <button type="button" class="btn" data-download="json">Download JSON</button>
+    </div>
+    {% endif %}
+  </div>
 </header>
-<main>
 
-  <section class="card">
-    <form class="upload" method="post" enctype="multipart/form-data">
-      <div class="row">
-        <input type="file" name="cv" accept="{{ accept }}" required>
-        <button type="submit">Parse CV</button>
-        <label><input type="checkbox" name="anonymize" {% if anonymize %}checked{% endif %}> Hide personal data</label>
+<main class="wrap">
+
+{% if error %}
+  <div class="note error" role="alert">{{ icon_warn }}<span><strong>Could not parse the file.</strong> {{ error }}</span></div>
+{% endif %}
+
+{% if not result %}
+  {# ============================================================ upload page #}
+  <div class="intro">
+    <h1>Turn a CV into structured data</h1>
+    <p>Drop a CV and get the contact details, experience, education, skills and languages in seconds. English and Romanian CVs are supported.</p>
+  </div>
+
+  <div class="row">
+    <form class="card upload col-main" method="post" enctype="multipart/form-data" id="upload-form">
+      <label class="drop" id="drop">
+        <input type="file" name="cv" accept="{{ accept }}" id="file" aria-describedby="drop-hint">
+        <span class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2f5beb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
+        <strong id="drop-title">Drag your CV here, or <span class="browse">browse files</span></strong>
+        <span class="muted small" id="drop-hint">PDF, DOCX, HTML or TXT · up to {{ max_mb }} MB</span>
+      </label>
+
+      <div class="samples">
+        <span class="muted small">No CV at hand? Try a sample:</span>
+        {% for file, label in samples.items() %}
+        <button type="submit" class="pill" name="sample" value="{{ file }}">{{ label }}</button>
+        {% endfor %}
       </div>
-      <details {% if job_text %}open{% endif %}>
-        <summary>Compare with a job description (optional)</summary>
-        <textarea name="job" placeholder="Paste the job description: required skills, years of experience, degree, languages...">{{ job_text or "" }}</textarea>
-      </details>
-      <span class="hint">PDF, DOCX, HTML or TXT · max {{ max_mb }} MB · the file is deleted right after parsing</span>
+
+      <div class="options">
+        <span class="label-caps">Options</span>
+        <div class="switches">
+          <label class="switch">
+            <input type="checkbox" name="anonymize" {% if anonymize %}checked{% endif %}>
+            <span class="track"></span>
+            <span><b>Hide personal data</b><span class="desc">Name, email, phone, address and links become [NAME], [EMAIL]…</span></span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="job-toggle" {% if job_text %}checked{% endif %}>
+            <span class="track"></span>
+            <span><b>Compare with a job</b><span class="desc">See which required skills, years and languages match.</span></span>
+          </label>
+        </div>
+        <div class="job-box {% if job_text %}open{% endif %}" id="job-box">
+          <div class="head">
+            <label for="job"><b>Job description</b></label>
+            {% if sample_job %}<button type="button" class="linkbtn" id="sample-job">Use a sample job ad</button>{% endif %}
+          </div>
+          <textarea name="job" id="job" rows="5" placeholder="Paste the job ad: required skills, years of experience, degree, languages…">{{ job_text }}</textarea>
+        </div>
+      </div>
+
+      <div class="submit-row">
+        <button type="submit" class="btn big" id="parse-btn">Parse CV</button>
+        <span class="privacy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Parsed on this computer. The file is deleted right after.</span>
+      </div>
     </form>
-  </section>
 
-  {% if error %}
-  <section class="card error"><strong>Could not parse the file.</strong> {{ error }}</section>
-  {% endif %}
+    <aside class="col-side">
+      <div class="card">
+        <h2>What you get</h2>
+        <div class="steps">
+          {% for title, text in [
+               ("Contact details", "Name, emails, phones, LinkedIn, GitHub, address."),
+               ("Experience timeline", "Jobs with company, period and total years."),
+               ("Education, skills, languages", "Degrees, grades, skill list, CEFR levels."),
+               ("Completeness score", "What is missing and what looks inconsistent."),
+               ("Highlighted text and JSON", "See every regex match; download the result.")] %}
+          <div class="step"><span class="n">{{ loop.index }}</span><span><b>{{ title }}</b><span class="desc">{{ text }}</span></span></div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="note warn small"><span><strong>Scanned PDFs</strong> have no text layer, so nothing can be read from them. Export the CV from Word or Google Docs instead.</span></div>
+    </aside>
+  </div>
 
-  {% if result %}
-  {% for w in result.warnings %}
-  <section class="card warning">⚠ {{ w }}</section>
-  {% endfor %}
-
-  <section class="card">
-    <p class="name">{{ result.name or "(name not found)" }}</p>
-    <p class="muted" style="margin:2px 0 0">{{ filename }} · {{ result.format | upper }}
-      {% if result.total_experience_years is not none %} · {{ result.total_experience_years }} years of experience (from dates){% endif %}
-      {% if result.stated_experience_years is not none %} · {{ "%g" | format(result.stated_experience_years) }} stated{% endif %}
-    </p>
-    {% if result.completeness is not none %}
-    {% set c = result.completeness %}
-    <p style="margin:8px 0 0">Completeness <span class="score {{ 'good' if c >= 80 else 'ok' if c >= 50 else 'bad' }}">{{ c }}%</span>
-      {% if result.missing %}<span class="muted"> missing: {{ result.missing | join(", ") }}</span>{% endif %}</p>
-    {% endif %}
-    {% if result.summary %}<p style="margin-bottom:0">{{ result.summary }}</p>{% endif %}
-    {% if result.issues %}
-    <ul class="issues" style="margin:10px 0 0; padding-left:18px">{% for i in result.issues %}<li>{{ i }}</li>{% endfor %}</ul>
-    {% endif %}
-  </section>
-
-  {% if result.job_match %}
+{% else %}
+  {# ============================================================ results page #}
+  {% set c = result.completeness %}
   {% set m = result.job_match %}
-  <section class="card">
-    <h2>Job match <span class="score {{ 'good' if m.score >= 75 else 'ok' if m.score >= 50 else 'bad' }}">{{ m.score }}%</span>
-      <span class="muted" style="font-weight:400; font-size:13px">{% for k, v in m.criteria.items() %}{{ k }} {{ v }}%{% if not loop.last %} · {% endif %}{% endfor %}</span></h2>
-    <dl>
-      {% if m.matched_skills %}<dt>Has</dt><dd><div class="chips">{% for s in m.matched_skills %}<span class="chip" style="background:#dcfce7;color:#166534">✓ {{ s }}</span>{% endfor %}</div></dd>{% endif %}
-      {% if m.missing_skills %}<dt>Missing</dt><dd><div class="chips">{% for s in m.missing_skills %}<span class="chip" style="background:#fee2e2;color:#991b1b">✗ {{ s }}</span>{% endfor %}</div></dd>{% endif %}
-      {% if m.optional_skills %}<dt>Nice to have</dt><dd>{{ m.optional_skills | join(", ") }}{% if m.matched_optional %} <span class="muted">(has {{ m.matched_optional | join(", ") }})</span>{% endif %}</dd>{% endif %}
-      {% if m.required_years is not none %}<dt>Experience</dt><dd>needs {{ "%g" | format(m.required_years) }} years, has {{ "%g" | format(m.candidate_years or 0) }}</dd>{% endif %}
-      {% if m.required_degree %}<dt>Degree</dt><dd>needs {{ m.required_degree }}, has {{ m.candidate_degree or "none found" }}</dd>{% endif %}
-      {% for g in m.language_gaps %}<dt>Language</dt><dd>✗ {{ g }}</dd>{% endfor %}
-    </dl>
+  <section class="card summary">
+    <div class="avatar" aria-hidden="true">{{ initials }}</div>
+    <div class="who">
+      <h1 class="name">{{ result.name or "(name not found)" }}</h1>
+      {% if headline %}<p>{{ headline }}</p>{% endif %}
+      <div class="tags">
+        <span class="tag">{{ filename }}</span>
+        <span class="tag">{{ result.format | upper }}</span>
+        {% if result.stated_experience_years is not none %}<span class="tag">{{ "%g" | format(result.stated_experience_years) }}+ years stated</span>{% endif %}
+        {% if anonymize %}<span class="tag">Personal data hidden</span>{% endif %}
+      </div>
+    </div>
+    <div class="dials">
+      {% if c is not none %}
+      {% set colour = "#15803d" if c >= 80 else "#b45309" if c >= 50 else "#b91c1c" %}
+      <div class="dial">
+        <svg width="52" height="52" viewBox="0 0 36 36" role="img" aria-label="Completeness {{ c }} percent"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#e6e9ee" stroke-width="3.5"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="{{ colour }}" stroke-width="3.5" pathLength="100" stroke-dasharray="{{ c }} 100" stroke-linecap="round" transform="rotate(-90 18 18)"/></svg>
+        <div><b>{{ c }}%</b><span>Completeness</span></div>
+      </div>
+      {% endif %}
+      {% if m %}
+      <div class="dial">
+        <svg width="52" height="52" viewBox="0 0 36 36" role="img" aria-label="Job match {{ m.score }} percent"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#e6e9ee" stroke-width="3.5"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="#2f5beb" stroke-width="3.5" pathLength="100" stroke-dasharray="{{ m.score }} 100" stroke-linecap="round" transform="rotate(-90 18 18)"/></svg>
+        <div><b>{{ m.score }}%</b><span>Job match</span></div>
+      </div>
+      {% endif %}
+    </div>
   </section>
+
+  {% set checks = result.warnings + result.issues %}
+  {% set check_count = (checks | length) + (1 if result.missing else 0) %}
+  {% if check_count %}
+  <div class="note warn" role="status">{{ icon_warn }}
+    <div>
+      <strong>{{ check_count }} thing{% if check_count > 1 %}s{% endif %} to check</strong>
+      <ul>
+        {% if result.missing %}<li>Not found in the CV: {{ result.missing | join(", ") }}.</li>{% endif %}
+        {% for w in checks %}<li>{{ w }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
   {% endif %}
 
-  <div class="grid">
-    <section class="card">
-      <h2>Contact</h2>
-      <dl>
+  <div class="tabs" role="tablist" aria-label="Result views">
+    <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Overview</button>
+    <button type="button" class="tab" role="tab" id="tab-text" aria-controls="panel-text" aria-selected="false" tabindex="-1">Highlighted text <span class="count">({{ match_count }})</span></button>
+    <button type="button" class="tab" role="tab" id="tab-json" aria-controls="panel-json" aria-selected="false" tabindex="-1">JSON &amp; export</button>
+  </div>
+
+  {# ---------------------------------------------------------------- overview #}
+  <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" class="row">
+    <div class="col-main">
+      <section class="card">
+        <h2>Experience</h2>
+        {% if result.experience %}
+        <div class="timeline">
+          {% for e in result.experience %}
+          <div class="job">
+            <div class="rail"><span class="dot{% if e.kind == 'volunteering' %} vol{% endif %}"></span><span class="line"></span></div>
+            <div class="job-body">
+              <div class="spread">
+                <span class="job-title">{{ e.title or "(title not found)" }}{% if e.kind == "volunteering" %}<span class="badge">volunteering</span>{% endif %}</span>
+                <span class="muted small">{{ e.start or "?" }} – {{ e.end or "?" }}{% if e.months %} · {% if e.months >= 12 %}{{ e.months // 12 }} yr {% endif %}{% if e.months % 12 %}{{ e.months % 12 }} mo{% endif %}{% endif %}</span>
+              </div>
+              {% if e.company %}<span class="sub">{{ e.company }}</span>{% endif %}
+              {% if e.description %}<ul>{% for d in e.description %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p class="muted" style="margin:0">No experience found.</p>{% endif %}
+      </section>
+
+      <section class="card">
+        <h2>Education</h2>
+        {% for e in result.education %}
+        <div class="school">
+          <div class="left">
+            <b>{{ e.degree or "Degree" }}{% if e.field_of_study %} · {{ e.field_of_study }}{% endif %}{% if e.degree_level %}<span class="badge">{{ e.degree_level }}</span>{% endif %}</b>
+            {% if e.institution %}<span class="sub">{{ e.institution }}</span>{% endif %}
+          </div>
+          <div class="right">
+            <span class="muted small">{{ e.start or "?" }} – {{ e.end or "?" }}</span>
+            {% if e.gpa %}<span class="grade">Grade {{ e.gpa }}{% if e.gpa_scale %} / {{ e.gpa_scale }}{% endif %}</span>{% endif %}
+          </div>
+        </div>
+        {% else %}<p class="muted" style="margin:0">No education found.</p>{% endfor %}
+      </section>
+
+      <section class="card">
+        <h2>Skills <span class="muted" style="font-weight:500; font-size:15px">({{ result.skills | length }})</span></h2>
+        <div class="chips">
+          {% for s in result.skills %}<span class="chip">{{ s }}</span>{% else %}<span class="muted">None found.</span>{% endfor %}
+        </div>
+        {% if result.languages %}
+        <h2 style="margin-top:20px">Languages</h2>
+        {% for l in result.languages %}
+        <div class="lang">
+          <div class="spread" style="font-size:14px"><span>{{ l.language }}</span><b>{{ l.level }}</b></div>
+          <div class="bar"><div style="width:{{ level_percent.get(l.level, 50) }}%"></div></div>
+        </div>
+        {% endfor %}
+        {% endif %}
+        {% if result.certifications %}
+        <h2 style="margin-top:20px">Certifications</h2>
+        <ul style="margin:0; padding-left:18px">{% for cert in result.certifications %}<li>{{ cert }}</li>{% endfor %}</ul>
+        {% endif %}
+      </section>
+
+      {% if result.summary %}
+      <section class="card"><h2>Summary</h2><p style="margin:0">{{ result.summary }}</p></section>
+      {% endif %}
+    </div>
+
+    <aside class="col-side">
+      <section class="card">
+        <h2>Contact</h2>
         {% set links = result.links %}
         {% for label, value in [
              ("Email", result.emails | join(", ")), ("Phone", result.phones | join(", ")),
@@ -123,102 +397,190 @@
              ("Other links", links.other | join(", ")), ("Date of birth", result.date_of_birth),
              ("Address", result.address), ("City", result.city),
              ("Driving licence", result.driving_license | join(", "))] if value %}
-          <dt>{{ label }}</dt><dd>{{ value }}</dd>
+        <div class="contact-row">
+          <div><span class="k">{{ label }}</span><span class="v">{{ value }}</span></div>
+          <button type="button" class="copy" data-copy="{{ value }}" aria-label="Copy {{ label }}">{{ icon_copy }}</button>
+        </div>
         {% else %}
-          <dd class="muted">No contact details found.</dd>
+        <p class="muted" style="margin:0">No contact details found.</p>
         {% endfor %}
-      </dl>
-    </section>
+      </section>
 
-    <section class="card">
-      <h2>Skills{% if result.skills %} ({{ result.skills | length }}){% endif %}</h2>
-      <div class="chips">
-        {% for s in result.skills %}<span class="chip">{{ s }}</span>{% else %}<span class="muted">None found.</span>{% endfor %}
-      </div>
-      {% if result.languages %}
-      <h2 style="margin-top:16px">Languages</h2>
-      <div class="chips">
-        {% for l in result.languages %}<span class="chip">{{ l.language }} · <strong>{{ l.level }}</strong></span>{% endfor %}
-      </div>
+      {% if m %}
+      <section class="card">
+        <h2>Job match</h2>
+        {% if m.matched_skills or m.missing_skills %}
+        <span class="muted small">Required skills</span>
+        <div class="chips" style="margin-top:6px">
+          {% for s in m.matched_skills %}<span class="chip yes">✓ {{ s }}</span>{% endfor %}
+          {% for s in m.missing_skills %}<span class="chip no">✗ {{ s }}</span>{% endfor %}
+        </div>
+        {% endif %}
+        <dl class="criteria">
+          {% if m.optional_skills %}<dt>Nice to have</dt><dd>{{ m.optional_skills | join(", ") }}{% if m.matched_optional %} <span class="muted">(has {{ m.matched_optional | join(", ") }})</span>{% endif %}</dd>{% endif %}
+          {% if m.required_years is not none %}<dt>Experience</dt><dd>needs {{ "%g" | format(m.required_years) }} years, has {{ "%g" | format(m.candidate_years or 0) }}</dd>{% endif %}
+          {% if m.required_degree %}<dt>Degree</dt><dd>needs {{ m.required_degree }}, has {{ m.candidate_degree or "none found" }}</dd>{% endif %}
+          {% for g in m.language_gaps %}<dt>Language</dt><dd>✗ {{ g }}</dd>{% endfor %}
+          {% for k, v in m.criteria.items() %}<dt>{{ k | capitalize }} score</dt><dd>{{ v }}%</dd>{% endfor %}
+        </dl>
+      </section>
       {% endif %}
-      {% if result.certifications %}
-      <h2 style="margin-top:16px">Certifications</h2>
-      <ul style="margin:0; padding-left:18px">{% for c in result.certifications %}<li>{{ c }}</li>{% endfor %}</ul>
-      {% endif %}
-    </section>
+
+    </aside>
   </div>
-  <div style="height:18px"></div>
 
-  {% if result.experience %}
-  <section class="card">
-    <h2>Experience</h2>
-    <table>
-      <tr><th>Title</th><th>Company</th><th>Period</th><th style="text-align:right">Months</th></tr>
-      {% for e in result.experience %}
-      <tr>
-        <td>{{ e.title or "" }}{% if e.kind == "volunteering" %} <span class="muted">(volunteering)</span>{% endif %}{% if e.description %}<ul>{% for d in e.description %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}</td>
-        <td>{{ e.company or "" }}</td>
-        <td>{{ e.start or "?" }} – {{ e.end or "?" }}</td>
-        <td class="num">{{ e.months if e.months is not none else "" }}</td>
-      </tr>
-      {% endfor %}
-    </table>
-  </section>
-  {% endif %}
-
-  {% if result.education %}
-  <section class="card">
-    <h2>Education</h2>
-    <table>
-      <tr><th>Degree</th><th>Field</th><th>Institution</th><th>Period</th><th>GPA</th></tr>
-      {% for e in result.education %}
-      <tr>
-        <td>{{ e.degree or "" }} {% if e.degree_level %}<span class="muted">({{ e.degree_level }})</span>{% endif %}</td>
-        <td>{{ e.field_of_study or "" }}</td>
-        <td>{{ e.institution or "" }}</td>
-        <td>{{ e.start or "?" }} – {{ e.end or "?" }}</td>
-        <td>{% if e.gpa %}{{ e.gpa }}{% if e.gpa_scale %}/{{ e.gpa_scale }}{% endif %}{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </table>
-  </section>
-  {% endif %}
-
-  {% if segments %}
-  <section class="card">
-    <h2>Regex matches in the CV text ({{ match_count }})</h2>
+  {# ---------------------------------------------------------- highlighted text #}
+  <section role="tabpanel" id="panel-text" aria-labelledby="tab-text" class="card" hidden>
+    {% if segments %}
     <div class="legend">
+      <span class="muted small">Click a type to show only its matches:</span>
       {% for name in used_patterns %}
-      <span style="background:{{ colours[name] }}" title="{{ descriptions[name] }}">{{ name }}</span>
+      <button type="button" data-pattern="{{ name }}" aria-pressed="false" style="background:{{ colours[name] }}" title="{{ descriptions[name] }}">{{ name }}</button>
       {% endfor %}
     </div>
-    <div class="cvtext">{% for piece, name in segments %}{% if name %}<mark style="background:{{ colours[name] }}" title="{{ name }}">{{ piece }}</mark>{% else %}{{ piece }}{% endif %}{% endfor %}</div>
+    <div class="cvtext" id="cvtext">{% for piece, name in segments %}{% if name %}<mark data-p="{{ name }}" style="background:{{ colours[name] }}; --mark:{{ colours[name] }}" title="{{ name }}">{{ piece }}</mark>{% else %}{{ piece }}{% endif %}{% endfor %}</div>
+    {% else %}<p class="muted" style="margin:0">No text could be read from this file.</p>{% endif %}
   </section>
-  {% endif %}
 
-  <section class="card">
-    <details>
-      <summary>JSON result</summary>
-      <pre class="json" id="json">{{ json_text }}</pre>
-    </details>
-    <div class="actions">
-      <button type="button" onclick="downloadJson()">Download JSON</button>
-      <button type="button" class="secondary" onclick="navigator.clipboard.writeText(document.getElementById('json').textContent)">Copy JSON</button>
+  {# ------------------------------------------------------------------- JSON #}
+  <section role="tabpanel" id="panel-json" aria-labelledby="tab-json" class="card" hidden>
+    <div style="display:flex; gap:8px; flex-wrap:wrap">
+      <button type="button" class="btn" data-download="json">Download JSON</button>
+      <button type="button" class="btn ghost" data-copy-json>Copy JSON</button>
+      <button type="button" class="btn ghost" data-download="csv">Download CSV</button>
     </div>
+    <pre class="json" id="json">{{ json_text }}</pre>
   </section>
-
-  <script>
-    function downloadJson() {
-      const blob = new Blob([document.getElementById("json").textContent], {type: "application/json"});
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = {{ (filename.rsplit(".", 1)[0] ~ ".json") | tojson }};
-      a.click();
-      URL.revokeObjectURL(a.href);
-    }
-  </script>
-  {% endif %}
+{% endif %}
 
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
+  const toast = $("#toast");
+  let toastTimer;
+  function say(text) {
+    toast.textContent = text;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+  }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); say("Copied"); }
+    catch (e) { say("Could not copy"); }
+  }
+
+  // ---------------------------------------------------------------- upload page
+  const form = $("#upload-form");
+  if (form) {
+    const drop = $("#drop"), file = $("#file"), title = $("#drop-title");
+    const showFile = () => {
+      if (file.files.length) {
+        title.textContent = file.files[0].name;
+        drop.classList.add("chosen");
+      }
+    };
+    file.addEventListener("change", showFile);
+    ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("over")));
+    drop.addEventListener("drop", e => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length) { file.files = e.dataTransfer.files; showFile(); }
+    });
+
+    const toggle = $("#job-toggle"), box = $("#job-box"), job = $("#job");
+    toggle.addEventListener("change", () => {
+      box.classList.toggle("open", toggle.checked);
+      if (toggle.checked) job.focus(); else job.value = "";
+    });
+    const sampleJob = $("#sample-job");
+    if (sampleJob) sampleJob.addEventListener("click", () => { job.value = {{ sample_job | tojson }}; job.focus(); });
+
+    form.addEventListener("submit", e => {
+      const sample = e.submitter && e.submitter.name === "sample";
+      if (!sample && !file.files.length) {
+        e.preventDefault();
+        say("Choose a CV file first, or try a sample");
+        file.focus();
+        return;
+      }
+      // Disabled buttons are not sent with the form, so copy the clicked sample into a hidden field first.
+      if (sample) {
+        const keep = document.createElement("input");
+        keep.type = "hidden"; keep.name = "sample"; keep.value = e.submitter.value;
+        form.appendChild(keep);
+      }
+      setTimeout(() => {
+        const btn = $("#parse-btn");
+        btn.disabled = true;
+        btn.textContent = "Parsing…";
+        $$(".pill").forEach(p => p.disabled = true);
+      }, 0);
+    });
+    // Coming back with the browser's Back button: make the buttons usable again.
+    window.addEventListener("pageshow", () => {
+      const btn = $("#parse-btn");
+      btn.disabled = false;
+      btn.textContent = "Parse CV";
+      $$(".pill").forEach(p => p.disabled = false);
+      $$('input[type="hidden"][name="sample"]', form).forEach(i => i.remove());
+    });
+  }
+
+  // --------------------------------------------------------------- results page
+  const tabs = $$('[role="tab"]');
+  function select(tab) {
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      $("#" + t.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => select(t));
+    t.addEventListener("keydown", e => {
+      const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (step) { const next = tabs[(i + step + tabs.length) % tabs.length]; select(next); next.focus(); }
+    });
+  });
+
+  $$("[data-copy]").forEach(b => b.addEventListener("click", () => copy(b.dataset.copy)));
+  const jsonEl = $("#json");
+  $$("[data-copy-json]").forEach(b => b.addEventListener("click", () => copy(jsonEl.textContent)));
+
+  {% if result %}
+  const exportsData = { json: jsonEl.textContent, csv: {{ csv_text | tojson }} };
+  const baseName = {{ filename.rsplit(".", 1)[0] | tojson }};
+  $$("[data-download]").forEach(b => b.addEventListener("click", () => {
+    const kind = b.dataset.download;
+    // The byte-order mark makes Excel read ș/ț correctly in the CSV.
+    const body = kind === "csv" ? "﻿" + exportsData.csv : exportsData.json;
+    const blob = new Blob([body], { type: kind === "csv" ? "text/csv" : "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = baseName + "." + kind;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }));
+  {% endif %}
+
+  const cvtext = $("#cvtext");
+  if (cvtext) {
+    const buttons = $$(".legend button");
+    buttons.forEach(b => b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      buttons.forEach(o => o.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", on);
+      cvtext.classList.toggle("filtered", on);
+      $$("mark", cvtext).forEach(m => m.classList.toggle("show", on && m.dataset.p === b.dataset.pattern));
+      if (on) { const first = $("mark.show", cvtext); if (first) first.scrollIntoView({ block: "nearest" }); }
+    }));
+  }
+})();
+</script>
 </body>
 </html>

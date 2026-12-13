@@ -288,7 +288,7 @@ def test_web_parse_samples(client, name, expected):
     r = upload(client, name)
     html = r.get_data(as_text=True)
     assert r.status_code == 200
-    assert f'<p class="name">{expected}</p>' in html
+    assert f'<h1 class="name">{expected}</h1>' in html
     assert "<mark" in html and "Download JSON" in html
 
 
@@ -308,3 +308,42 @@ def test_web_errors(client):
 def test_web_scanned_pdf_warning(client):
     html = upload(client, "cv_scanned.pdf").get_data(as_text=True)
     assert "scanned" in html and "(name not found)" in html
+
+
+def test_web_home_offers_samples_and_options(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'name="sample" value="cv_en.pdf"' in html
+    assert 'name="anonymize"' in html and 'name="job"' in html
+
+
+def test_web_sample_button_parses_the_sample(client):
+    r = client.post("/", data={"sample": "cv_en.pdf"}, content_type="multipart/form-data")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200
+    assert '<h1 class="name">John A. Carter</h1>' in html
+    assert 'role="tablist"' in html and "Download CSV" in html
+
+
+@pytest.mark.parametrize("sample", ["../README.md", "generate_samples.py", "cv_missing.pdf"])
+def test_web_rejects_unknown_samples(client, sample):
+    r = client.post("/", data={"sample": sample}, content_type="multipart/form-data")
+    assert r.status_code == 400 and "Unknown sample" in r.get_data(as_text=True)
+
+
+def test_web_options_survive_an_error(client):
+    r = client.post("/", data={"job": "Python, 3 years", "anonymize": "on"}, content_type="multipart/form-data")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 400
+    assert "Python, 3 years</textarea>" in html and 'name="anonymize" checked' in html
+
+
+def test_web_helpers():
+    pytest.importorskip("flask")
+    from web.app import headline, initials
+    assert initials("Ana-Maria Popescu") == "AP"
+    assert initials("Cher") == "C"
+    assert initials("[NAME]") == "?" and initials(None) == "?"
+    data = {"experience": [{"title": "Mentor", "kind": "volunteering"}, {"title": "Developer", "kind": "work"}],
+            "total_experience_years": 7.6, "city": "Iași"}
+    assert headline(data) == "Developer · 7.6 years of experience · Iași"
+    assert headline({}) == ""

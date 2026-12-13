@@ -75,9 +75,18 @@ python -m cv_parser web            # then open http://127.0.0.1:5000
 python -m cv_parser web --port 8080
 ```
 
-Upload a CV to see the contact details, experience, education, skills and languages, the CV text with
-every regex match highlighted in its own colour, and the JSON result (download or copy). Uploaded files
-are deleted right after parsing; the limit is 10 MB.
+- **Upload page:** drag a CV onto the drop zone (or browse), or click one of the sample buttons to try
+  the app without a file of your own. Switches turn on "Hide personal data" and "Compare with a job"
+  (with a "Use a sample job ad" link).
+- **Results page:** a summary with the name, latest job, years of experience and two dials (completeness
+  and job match), a "things to check" box, and three tabs:
+  - **Overview:** experience timeline, education, skills, languages (CEFR bars), contact details with
+    copy buttons, and the job match.
+  - **Highlighted text:** the CV text with every regex match in its own colour; click a regex name to
+    show only its matches.
+  - **JSON & export:** download or copy the JSON, or download a CSV row (opens correctly in Excel).
+
+Uploaded files are deleted right after parsing; the limit is 10 MB. The page works on phones too.
 
 ## Extras
 
@@ -129,8 +138,8 @@ python -m cv_parser parse samples\cv_messy.txt --highlight
 
 Prints the CV text with every regex match coloured by pattern (the same view as on the web page).
 
-The menu has these as options 6 (compare with a job) and 7 (highlighted text), and the web page has a
-job description box and a "Hide personal data" checkbox.
+The menu has these as options 6 (compare with a job) and 7 (highlighted text), and the web page has
+switches for both.
 
 ### Extracted fields
 
