@@ -1,29 +1,68 @@
 # CV_Parser
 
-Regex-driven extraction of author information from CVs (PDF, DOCX, HTML, TXT).
-Course project for *Programarea translatoarelor*.
+A CV parser built on regular expressions. It reads a CV in **PDF, Word (DOCX), HTML or TXT** format,
+in English or Romanian, and extracts the author's information: name, contact details, links, address,
+experience, education, skills, languages and certifications. The result can be shown as tables, saved as
+JSON or CSV, compared with a job description, or anonymised.
 
-> Work in progress: full usage documentation arrives in Phase 7.
+Course project for *Programarea translatoarelor*. The parsing is done by 24 documented regular
+expressions (see [Regular expressions](#regular-expressions)); the app can be used from the command
+line, an interactive menu or a web page.
 
-## Setup (Windows)
+![Results page of the web interface](docs/screenshots/web-results.png)
+
+## Features
+
+- **4 input formats:** PDF (with a fallback reader, two-column layouts and a warning for scanned PDFs),
+  DOCX (including CVs built from tables), HTML (hidden content and scripts ignored) and TXT.
+- **English and Romanian:** section headings, month names, degrees, language names and levels in both
+  languages; old-style `ş`/`ţ` letters are fixed.
+- **Fields extracted:** see [Extracted fields](#extracted-fields); overlapping jobs are counted once in
+  the total years of experience.
+- **3 ways to use it:** command-line arguments, an interactive menu, and a web page.
+- **Extras:** completeness score with checks, comparison with a job description, hiding personal data,
+  every regex match highlighted in the CV text, folder (batch) mode with CSV export.
+- **654 automated tests**, including at least 5 positive and 3 negative cases for every regex.
+
+## Requirements
+
+- Python 3.11 or newer (developed on Python 3.14, Windows 11); the regexes use possessive
+  quantifiers such as `\d{1,5}+`, which Python supports from 3.11
+- The packages in [`requirements.txt`](requirements.txt): `pdfplumber`, `pypdf`, `python-docx`,
+  `beautifulsoup4`, `rich` and, for the web page, `flask`
+
+## Installation
 
 ```powershell
+git clone https://github.com/ilisescu03/CV_Parser.git
+cd CV_Parser
 py -3 -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements-dev.txt     # or requirements.txt for runtime only
+pip install -r requirements.txt          # or requirements-dev.txt to also run the tests
 ```
 
 On Linux/macOS use `python3 -m venv .venv` and `source .venv/bin/activate`.
+If PowerShell refuses to run `activate`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
-## Development
+## Quick start
 
 ```powershell
-python samples/generate_samples.py      # (re)build the sample CVs in samples/
-python -m pytest                        # run the tests
-python -m cv_parser --version           # run the CLI
-python -m cv_parser extract samples\cv_ro.pdf         # show the cleaned text of a CV
-python -m cv_parser extract samples\cv_ro.pdf --raw   # text before clean-up
+python -m cv_parser parse samples\cv_en.pdf     # parse a sample CV, show the result as tables
+python -m cv_parser                             # interactive menu
+python -m cv_parser web                         # web page at http://127.0.0.1:5000
+python -m cv_parser --help                      # all commands and options
 ```
+
+The `samples/` folder has six fictional CVs, each written to test a group of edge cases:
+
+| File | What it tests |
+|------|---------------|
+| `cv_en.pdf` | English CV, overlapping jobs, GPA on a 4.0 scale, certifications |
+| `cv_ro.pdf` | Romanian CV, two-column header, old-style `ş`/`ţ`, RO dates (`mar. 2023 – Prezent`), `Media: 9,45` |
+| `cv_tables.docx` | Word CV with its content in tables, `Name \| ...` label rows |
+| `cv_europass.html` | Europass-style HTML page with decoy links and a hidden email in a script |
+| `cv_messy.txt` | Disguised emails (`[at]`, `[dot]`), odd phone formats, ligatures, words split across lines |
+| `cv_scanned.pdf` | PDF with no text layer: must give a clear warning, not a crash |
 
 ## Three ways to use it
 
@@ -50,6 +89,10 @@ total_experience_years, stated_experience_years`, plus short aliases such as `em
 A file that can't be read (corrupt, unsupported, scanned) gives a clear error and exit code 1 for
 `parse`; in `batch` it becomes a row with the error in the notes, and the other files are still parsed.
 
+![parse command output](docs/screenshots/cli-parse.svg)
+
+![batch command output](docs/screenshots/cli-batch.svg)
+
 ### 2. Interactive menu
 
 ```powershell
@@ -63,6 +106,8 @@ python -m cv_parser
 3. Show one field of the last result
 4. Export the last result (JSON / CSV)
 5. Show the regex list / try a regex
+6. Compare the last result with a job description
+7. Show the last CV's text with highlighted regex matches
 0. Exit
 ```
 
@@ -87,6 +132,10 @@ python -m cv_parser web --port 8080
   - **JSON & export:** download or copy the JSON, or download a CSV row (opens correctly in Excel).
 
 Uploaded files are deleted right after parsing; the limit is 10 MB. The page works on phones too.
+
+![Upload page](docs/screenshots/web-upload.png)
+
+![Highlighted text tab](docs/screenshots/web-highlight.png)
 
 ## Extras
 
@@ -138,6 +187,8 @@ python -m cv_parser parse samples\cv_messy.txt --highlight
 
 Prints the CV text with every regex match coloured by pattern (the same view as on the web page).
 
+![Highlighted regex matches in the terminal](docs/screenshots/cli-highlight.svg)
+
 The menu has these as options 6 (compare with a job) and 7 (highlighted text), and the web page has
 switches for both.
 
@@ -149,6 +200,66 @@ website links, date of birth, address, postal code and city, driving licence, su
 period, GPA), skills, languages with levels, certifications, total years of experience (overlapping jobs
 counted once), the years stated in the text, and the completeness score with missing fields and issues.
 Volunteering is listed with the experience (marked as volunteering) but not counted in the years of work.
+
+### Example output
+
+`python -m cv_parser parse samples\cv_ro.pdf -f json` (experience and education shortened to one entry):
+
+```json
+{
+  "source": "samples/cv_ro.pdf",
+  "format": "pdf",
+  "name": "Ana-Maria Popescu",
+  "emails": ["ana.popescu@example.ro"],
+  "phones": ["+40745123456"],
+  "links": {"linkedin": null, "github": null, "website": null, "other": []},
+  "date_of_birth": "2001-07-05",
+  "address": "Str. Universității nr. 13, bl. A2, ap. 4, 720229 Suceava",
+  "postal_code": "720229",
+  "city": "Suceava",
+  "driving_license": ["B", "BE"],
+  "summary": null,
+  "experience": [
+    {"title": "Programator Junior", "company": "Bucovina Soft SRL", "start": "2023-03", "end": "present",
+     "months": 46, "kind": "work",
+     "description": ["Dezvoltare aplicații web în Java (Spring Boot) și Angular."]}
+  ],
+  "education": [
+    {"institution": "Universitatea Ștefan cel Mare din Suceava", "degree": "Licență",
+     "degree_level": "bachelor", "field_of_study": "Calculatoare", "start": "2019", "end": "2023",
+     "gpa": "9.45", "gpa_scale": null}
+  ],
+  "skills": ["Java", "Spring Boot", "Angular", "TypeScript", "MySQL", "Git", "Docker", "Linux", "Python", "Selenium"],
+  "languages": [{"language": "Romanian", "level": "native"}, {"language": "English", "level": "C1"},
+                {"language": "French", "level": "B1"}],
+  "certifications": [],
+  "total_experience_years": 4.1,
+  "stated_experience_years": null,
+  "completeness": 95,
+  "missing": ["links"],
+  "issues": [],
+  "warnings": []
+}
+```
+
+### Edge cases covered
+
+- Disguised emails: `name [at] domain [dot] com`, `nume (arond) domeniu (punct) ro`
+- Phone numbers in many formats (`+40`, `0040`, `(0230) 524 801`, extensions); lists of years such as
+  `2019 2020 2021` are **not** taken as phone numbers
+- Date ranges with `-`, `–`, `—`, `to`, `până în`; open ends `Present`, `Prezent`, `în prezent`;
+  English and Romanian month names and abbreviations
+- Overlapping jobs are not counted twice in the total experience
+- Romanian letters in both the old (`ş`, `ţ`) and correct (`ș`, `ț`) forms
+- Hyphenated and all-caps names (`Ana-Maria POPESCU`); the "Curriculum Vitae" title is not a name
+- Skills with symbols: `C++`, `C#`, `.NET`, `Node.js`, `ASP.NET Core`, `CI/CD`; "go" in a sentence is
+  not the Go language, and `C` does not match inside `C++` or the level `C1`
+- Word CVs whose content is in tables; two-column PDF templates with a sidebar
+- PDF ligatures (`ﬁ`), hidden spaces, and words split across lines (`devel-` / `oper`)
+- Scanned or empty PDFs give a clear warning, not a crash
+- Unsupported or corrupt files give a friendly error and exit code 1; a PDF renamed to `.txt` is still
+  read as a PDF
+- Decimal comma in grades (`Media: 9,45`) and grades on different scales (`3.8/4.0`, `9.45/10`)
 
 ### Layouts tested on real CVs
 
@@ -200,6 +311,7 @@ All patterns live in [`cv_parser/patterns.py`](cv_parser/patterns.py), each comm
 | `SKILLS_SPLIT` | Splits a skills list | `, ; • · \|`, `" / "`, `" - "`, `and`/`și`; keeps `C++`, `C#`, `.NET`, `Node.js`, `CI/CD` intact |
 | `YEARS_EXPERIENCE` | Stated experience | `5+ years of experience`, `2.5 years`, `3 ani de experiență` |
 | `JOB_TITLE_HINT` / `COMPANY_HINT` / `INSTITUTION` | Which part is the title, the company or the school | Lets `Acme Systems \| Backend Developer` be read correctly even when the company comes first |
+| `NICE_TO_HAVE` | Optional part of a job description | `Nice to have`, `Bonus`, `Constituie un avantaj`; skills after it are a bonus, not a requirement |
 
 ### Known limitations
 
@@ -211,3 +323,39 @@ All patterns live in [`cv_parser/patterns.py`](cv_parser/patterns.py), each comm
 - A skills line with no separators keeps only the skills from the dictionary
   (`Teamworking Fast Learner Team Player` gives `Teamworking`).
 - Postal codes are recognised in the Romanian 6-digit form only (`116 33` in a Greek address is not).
+
+## Project structure
+
+```
+cv_parser/
+  patterns.py      the 24 regular expressions, each commented part by part
+  extractors.py    file -> text for PDF, DOCX, HTML and TXT (format checked by content)
+  normalizer.py    clean-up: ligatures, hidden spaces, ş/ţ -> ș/ț, words split across lines
+  sectioner.py     splits the CV into sections (experience, education, skills...)
+  fields.py        turns regex matches into clean values (dates, phones, jobs, schools...)
+  parser.py        runs the whole pipeline and builds the result
+  models.py        result types (CVResult, Experience, Education...)
+  scoring.py       completeness score and consistency checks
+  matcher.py       comparison with a job description
+  anonymizer.py    hides personal data
+  formatters.py    tables, JSON, CSV and highlighted text
+  cli.py, menu.py  command line and interactive menu
+  data/skills.txt  the skill dictionary
+web/               Flask web page (app.py and templates/index.html)
+samples/           fictional sample CVs, a sample job ad and the script that builds them
+tests/             pytest tests
+docs/              screenshots and the script that rebuilds them
+```
+
+## Development
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest                        # run all tests
+python -m pytest tests/test_patterns.py -v
+python -m pytest -k email               # only tests with "email" in the name
+python samples/generate_samples.py      # rebuild the sample CVs
+python docs/make_screenshots.py         # rebuild the README screenshots
+python -m cv_parser extract samples\cv_ro.pdf         # the cleaned text of a CV
+python -m cv_parser extract samples\cv_ro.pdf --raw   # the text before clean-up
+```
